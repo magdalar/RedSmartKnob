@@ -80,9 +80,9 @@ Follow the Flash links to install.
   - [uv](https://docs.astral.sh/uv/) (provides `uvx`, used to install ESPHome and run `ewt-gen`)
   - ESPHome, at the version CI pins in
     [`.github/workflows/publish-firmware.yaml`](.github/workflows/publish-firmware.yaml)
-    (currently `2026.10.2`; the configs require at least the `min_version` in
+    (currently `2026.11.1`; the configs require at least the `min_version` in
     [`RedSmartKnob/esphome.yaml`](RedSmartKnob/esphome.yaml)):
-    `uv tool install esphome==2026.10.2`
+    `uv tool install esphome==2026.11.1`
   - `git` and GNU `patch` (the Opus codec pulled in by sendspin patches its
     sources at build time and fails with "'patch' command not found" without it)
   - `esptool` (bundled with ESPHome) and USB access to the device, for flashing
