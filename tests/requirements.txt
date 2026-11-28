@@ -1,0 +1,6 @@
+# Host (Linux) UI regression tests: see tests/README.md
+aioesphomeapi
+pillow
+pytest
+pytest-asyncio
+python-xlib

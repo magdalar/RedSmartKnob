@@ -6,3 +6,7 @@ secrets.yaml
 .ackrc
 # my example configs
 esphome.*.yaml
+.venv
+# UI test screenshots and logs from the last run
+tests/output/
+__pycache__/
