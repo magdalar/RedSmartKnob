@@ -1,8 +1,8 @@
 #!/bin/bash
 # ESPHome at the version CI pins, with its builds kept outside the checkout.
 #
-#   scripts/esphome compile redknob.sendspin.dev.yaml    any esphome arguments
-#   scripts/esphome --cache-dir                          print the build cache in use
+#   scripts/esphome.sh compile redknob.sendspin.dev.yaml   any esphome arguments
+#   scripts/esphome.sh --cache-dir                         print the build cache in use
 #
 # Builds go to ~/.cache/red-smart-knob/esphome/<version>/ (ESPHOME_DATA_DIR)
 # instead of each config's .esphome/, so every checkout and worktree shares
@@ -14,7 +14,7 @@
 #
 # One lock per version: two runs of the same version (from other worktrees or
 # sessions) take turns rather than share a build directory. A caller that
-# already holds "$(scripts/esphome --cache-dir).lock" sets ESPHOME_CACHE_LOCKED=1.
+# already holds "$(scripts/esphome.sh --cache-dir).lock" sets ESPHOME_CACHE_LOCKED=1.
 
 set -euo pipefail
 

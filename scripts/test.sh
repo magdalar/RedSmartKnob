@@ -32,8 +32,8 @@ ESPHOME_VERSION="${ESPHOME_VERSION:-$(sed -n 's/.*esphome==\([0-9.]*\).*/\1/p' "
 PYTHON="${PYTHON:-.venv/bin/python}"
 TEST_WORKERS="${TEST_WORKERS:-$(( $(nproc) * 2 ))}"
 export ESPHOME_VERSION
-# The pinned version with a shared build cache; see scripts/esphome.
-esphome() { "$repo/scripts/esphome" "$@"; }
+# The pinned version with a shared build cache; see scripts/esphome.sh.
+esphome() { "$repo/scripts/esphome.sh" "$@"; }
 repo="$PWD"
 # The tests run a copy of the host firmware, so another worktree rebuilding it
 # in the shared cache can't swap it out mid-run.

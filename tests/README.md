@@ -74,7 +74,7 @@ scripts/test.sh -- -k restart -x     # arguments after -- go to pytest
 .venv/bin/python -m pytest tests -n 8   # tests only, with the firmware already built
 ```
 
-The firmware is built in the shared cache (`scripts/esphome`), and
+The firmware is built in the shared cache (`scripts/esphome.sh`), and
 `scripts/test.sh` copies it to `tests/host/.esphome/knob-host`, which the tests
 run, so a build in another worktree can't change it under a running suite.
 
