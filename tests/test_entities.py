@@ -100,9 +100,9 @@ def describe(entity: object) -> dict[str, object]:
 
 
 async def test_entities_match_snapshot(device: Device, request: pytest.FixtureRequest) -> None:
-    # Renaming, removing or re-typing an entity breaks users' HA dashboards and
-    # automations, so changes show up here for review. After an intended
-    # change: scripts/test.sh -- --update-golden, and check the diff.
+    # Changes to the entities are fine, but should be deliberate: they show up
+    # here for review. After an intended change: scripts/test.sh --
+    # --update-golden, check the diff, and say so in the PR.
     actual = {object_id: describe(e) for object_id, e in sorted(device.entities.items())}
     path = GOLDEN_DIR / "entities.json"
     text = json.dumps(actual, indent=2, ensure_ascii=False, sort_keys=True) + "\n"

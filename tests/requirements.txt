@@ -3,4 +3,5 @@ aioesphomeapi
 pillow
 pytest
 pytest-asyncio
+pytest-xdist
 python-xlib

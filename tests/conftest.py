@@ -17,7 +17,6 @@ import re
 import socket
 import subprocess
 import time
-import zlib
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
@@ -32,20 +31,13 @@ from Xlib.ext import xtest
 from fake_ha import FakeEntity, ha_format
 from image_server import ImageServer
 
+pytest_plugins = ["memory_report"]
+
 TESTS_DIR = Path(__file__).parent
 GOLDEN_DIR = TESTS_DIR / "golden"
 OUTPUT_DIR = TESTS_DIR / "output"
 SCREEN = (360, 360)
 
-
-def checkout_api_port(root: Path = TESTS_DIR.parent) -> int:
-    """This checkout's API port for the host firmware: stable, and different per
-    checkout, so test runs in different worktrees don't collide. scripts/test.sh
-    builds the firmware with the same port."""
-    return 20000 + zlib.crc32(str(root.resolve()).encode()) % 10000
-
-
-API_PORT = int(os.environ.get("KNOB_API_PORT", checkout_api_port()))
 
 # A pixel counts as changed when any channel differs by more than this, and a
 # screenshot fails when more than this fraction of unmasked pixels changed.
@@ -133,6 +125,10 @@ class Device:
         self.proc: subprocess.Popen | None = None
         self.client: APIClient | None = None
         self.boots = 0
+        # The API port, chosen per device so tests can run in parallel; the
+        # firmware reads it from KNOB_API_PORT (tests/host/controls.yaml).
+        self.port = free_port()
+        self.peak_rss_kb = 0  # the firmware's peak resident memory, over all boots
         # Entity state the fake HA serves: {(entity_id, attribute or None): state}.
         self.ha_states: dict[tuple[str, str | None], str] = {}
         # Fake HA entities that react to actions (tests/fake_ha.py), by entity id.
@@ -151,19 +147,19 @@ class Device:
 
     async def boot(self, connect: bool = True) -> None:
         """Start the firmware, and connect the fake HA to it unless `connect` is False."""
-        if _port_open(API_PORT):
-            pytest.fail(f"port {API_PORT} is in use: is another firmware instance running?")
+        if _port_open(self.port):
+            pytest.fail(f"port {self.port} is in use")
         self._reset_connection()
         self.boots += 1
         env = dict(os.environ, DISPLAY=self.x.name, ESPHOME_PREFDIR=str(self.prefdir),
-                   SDL_AUDIODRIVER="dummy")
+                   SDL_AUDIODRIVER="dummy", KNOB_API_PORT=str(self.port))
         with self.log_path.open("a") as log:
             log.write(f"===== boot {self.boots} =====\n")
             log.flush()
             self.proc = subprocess.Popen([str(self.firmware)], stdout=log,
                                          stderr=subprocess.STDOUT, env=env)
         proc = self.proc
-        await wait_for(lambda: proc.poll() is not None or _port_open(API_PORT), 15,
+        await wait_for(lambda: proc.poll() is not None or _port_open(self.port), 15,
                        "the firmware's API port")
         if proc.poll() is not None:
             pytest.fail(f"firmware exited with {proc.returncode}; see {self.log_path}")
@@ -174,7 +170,7 @@ class Device:
         """Connect the fake HA, as HA does when it starts or the device appears."""
         assert self.client is None, "the fake HA is already connected"
         self._reset_connection()
-        client = self.client = APIClient("127.0.0.1", API_PORT, None)
+        client = self.client = APIClient("127.0.0.1", self.port, None)
         await client.connect(login=True)
         entities, services = await client.list_entities_services()
         self.entities = {e.object_id: e for e in entities}
@@ -197,8 +193,13 @@ class Device:
         await self.client.disconnect()
         self.client = None
 
+    def _note_peak(self) -> None:
+        if self.proc is not None:
+            self.peak_rss_kb = max(self.peak_rss_kb, peak_rss_kb(self.proc.pid))
+
     async def shutdown(self) -> None:
         """Disconnect and stop the firmware, if it's running."""
+        self._note_peak()
         if self.client is not None:
             gone = self.proc is None or self.proc.poll() is not None
             try:
@@ -215,6 +216,7 @@ class Device:
 
     async def power_cycle(self) -> None:
         """Pull the plug and boot again: whatever the firmware hasn't saved yet is lost."""
+        self._note_peak()
         if self.proc is not None and self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait(timeout=10)
@@ -343,6 +345,23 @@ async def wait_for(predicate: Callable[[], object], timeout: float,
     raise AssertionError(f"timed out after {timeout}s waiting for {what() if callable(what) else what}")
 
 
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def peak_rss_kb(pid: int) -> int:
+    """A process's peak resident memory (VmHWM), or 0 once it's gone."""
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1])
+    except OSError:
+        pass
+    return 0
+
+
 def _port_open(port: int) -> bool:
     with socket.socket() as s:
         return s.connect_ex(("127.0.0.1", port)) == 0
@@ -365,9 +384,10 @@ def image_server() -> Iterator[ImageServer]:
 
 
 @pytest.fixture
-def xserver() -> Iterator[XServer]:
+def xserver(request: pytest.FixtureRequest) -> Iterator[XServer]:
     x = XServer()
     yield x
+    request.node.user_properties.append(("xvfb_peak_kb", peak_rss_kb(x.proc.pid)))
     x.close()
 
 
@@ -389,6 +409,7 @@ async def device(firmware: Path, xserver: XServer, tmp_path: Path,
         assert dev.errors() == [], f"firmware logged errors; see {log_path}"
     finally:
         await dev.shutdown()
+        request.node.user_properties.append(("firmware_peak_kb", dev.peak_rss_kb))
 
 
 # ------------------------------------------------------------------- golden

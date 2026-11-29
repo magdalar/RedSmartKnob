@@ -9,6 +9,8 @@
 # ESPHOME_VERSION picks the ESPHome release (default: the one CI pins), so a
 # new release can be tried with e.g. `ESPHOME_VERSION=2026.12.0 scripts/test.sh`.
 # PYTHON is the interpreter that has tests/requirements.txt (default: .venv).
+# TEST_WORKERS is how many tests run at once (default: twice the CPU cores, as
+# they mostly wait; 0 runs them one at a time).
 
 set -euo pipefail
 shopt -s nullglob
@@ -19,7 +21,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --devices) devices=1 ;;
     --) shift; break ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (pytest arguments go after --)" >&2; exit 2 ;;
   esac
   shift
@@ -28,11 +30,8 @@ done
 workflow=.github/workflows/publish-firmware.yaml
 ESPHOME_VERSION="${ESPHOME_VERSION:-$(sed -n 's/.*esphome==\([0-9.]*\).*/\1/p' "$workflow")}"
 PYTHON="${PYTHON:-.venv/bin/python}"
+TEST_WORKERS="${TEST_WORKERS:-$(( $(nproc) * 2 ))}"
 esphome() { uvx --quiet --from "esphome==$ESPHOME_VERSION" esphome "$@"; }
-# The host firmware's API port: one per checkout, so runs in different
-# worktrees don't collide. tests/conftest.py works out the same number.
-KNOB_API_PORT="${KNOB_API_PORT:-$(python3 -c 'import sys, zlib, os; print(20000 + zlib.crc32(os.path.realpath(sys.argv[1]).encode()) % 10000)' "$PWD")}"
-export KNOB_API_PORT
 
 missing=()
 command -v uvx >/dev/null || missing+=(uv)
@@ -73,7 +72,7 @@ run() {  # run <label> <dir> <args...>
 
 echo "== config"
 for config in devices/*/*.dev.yaml tests/host/*.yaml; do
-  run "config $config" "$(dirname "$config")" -s api_port "$KNOB_API_PORT" config "$(basename "$config")"
+  run "config $config" "$(dirname "$config")" config "$(basename "$config")"
 done
 
 if [ "$devices" -eq 1 ]; then
@@ -84,7 +83,7 @@ if [ "$devices" -eq 1 ]; then
 fi
 
 echo "== compile host"
-run "compile tests/host/controls.yaml" tests/host -s api_port "$KNOB_API_PORT" compile controls.yaml
+run "compile tests/host/controls.yaml" tests/host compile controls.yaml
 
 if [ ${#failed[@]} -eq 0 ]; then
   echo "== UI tests"
@@ -93,7 +92,7 @@ if [ ${#failed[@]} -eq 0 ]; then
   for arg in "$@"; do
     case "$arg" in tests/*|tests) targets=() ;; esac
   done
-  "$PYTHON" -m pytest "${targets[@]}" "$@" || failed+=("UI tests")
+  "$PYTHON" -m pytest -n "$TEST_WORKERS" "${targets[@]}" "$@" || failed+=("UI tests")
 fi
 
 if [ ${#failed[@]} -gt 0 ]; then
