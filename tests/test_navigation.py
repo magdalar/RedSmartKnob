@@ -1,0 +1,120 @@
+"""Moving between pages with the knob and swipes, and the media controls popup."""
+
+from __future__ import annotations
+
+import pytest
+
+from conftest import Device
+from fake_ha import FakeMediaPlayer
+
+pytestmark = pytest.mark.asyncio
+
+SWIPE_LEFT = ((270, 180), (90, 180))   # next page; clear of the media page's volume arc
+SWIPE_RIGHT = ((90, 180), (270, 180))  # previous page
+SWIPE_UP = ((180, 270), (180, 90))
+SWIPE_DOWN = ((180, 90), (180, 270))
+CLOSE_BUTTON = (180, 28)  # the popup's X
+
+
+async def enable_light_fan_page(device: Device) -> None:
+    device.client.switch_command(device.entities["light_fan_page__enabled"].key, True)
+    await device.wait_for_state("light_fan_page__enabled", True)
+    await device.settle(0.3)
+
+
+async def go_to(device: Device, page: str) -> None:
+    """Turn the knob forward until `page` is shown."""
+    for _ in range(5):
+        if device.state_of("current_page") == page:
+            break
+        await device.call("test_knob_left")
+        await device.settle(0.6)
+    await device.wait_for_state("current_page", page)
+
+
+async def test_knob_cycles_through_pages(device: Device) -> None:
+    # Turning left steps forward, right steps back. Light/fan is off by default.
+    await device.settle(1)
+    for page in ("media", "playlists", "time"):
+        await device.call("test_knob_left")
+        await device.wait_for_state("current_page", page)
+    await device.call("test_knob_right")
+    await device.wait_for_state("current_page", "playlists")
+
+
+async def test_knob_includes_light_fan_page_when_enabled(device: Device) -> None:
+    await device.settle(1)
+    await enable_light_fan_page(device)
+    for page in ("media", "playlists", "light_fan", "time"):
+        await device.call("test_knob_left")
+        await device.wait_for_state("current_page", page)
+    await device.call("test_knob_right")
+    await device.wait_for_state("current_page", "light_fan")
+
+
+async def test_swipes_change_page(device: Device) -> None:
+    await device.settle(1)
+    await device.swipe(*SWIPE_LEFT)
+    await device.wait_for_state("current_page", "media")
+    await device.settle(0.6)
+    await device.swipe(*SWIPE_RIGHT)
+    await device.wait_for_state("current_page", "time")
+
+
+@pytest.mark.parametrize(("page", "opener"), [
+    ("time", "tap"), ("time", "swipe_up"), ("time", "swipe_down"),
+    ("media", "tap"), ("media", "swipe_up"), ("media", "swipe_down"),
+    ("playlists", "swipe_up"), ("playlists", "swipe_down"),
+])
+async def test_popup_opens_from_page(device: Device, page: str, opener: str) -> None:
+    await device.settle(1)
+    await go_to(device, page)
+    await device.settle(0.6)
+    if opener == "tap":
+        await device.tap(180, 180)
+    else:
+        await device.swipe(*(SWIPE_UP if opener == "swipe_up" else SWIPE_DOWN))
+    await device.wait_for_state("currently_active_popup", "media_controls")
+    assert device.state_of("current_page") == page
+
+
+@pytest.mark.parametrize("page", ["time", "media", "playlists"])
+@pytest.mark.parametrize("dismiss", ["close_button", "swipe_down", "knob"])
+async def test_dismissing_popup_returns_to_page(device: Device, page: str, dismiss: str) -> None:
+    await device.settle(1)
+    await go_to(device, page)
+    await device.settle(0.6)
+    await device.swipe(*SWIPE_UP)
+    await device.wait_for_state("currently_active_popup", "media_controls")
+    await device.settle(0.6)
+    if dismiss == "close_button":
+        await device.tap(*CLOSE_BUTTON)
+    elif dismiss == "swipe_down":
+        await device.swipe(*SWIPE_DOWN)
+    else:
+        await device.call("test_knob_left")
+    await device.wait_for_state("currently_active_popup", "none")
+    await device.settle(0.6)
+    assert device.state_of("current_page") == page
+
+
+@pytest.mark.parametrize(("preference", "playing", "expected"), [
+    ("time", False, "time"),
+    ("media", False, "media"),
+    ("playlists", False, "playlists"),
+    ("light_fan", False, "light_fan"),
+    ("time_or_media", True, "media"),
+    ("time_or_media", False, "time"),
+])
+async def test_idle_returns_to_preferred_page(device: Device, preference: str, playing: bool,
+                                              expected: str) -> None:
+    device.add_ha_entity(FakeMediaPlayer(playing=playing))
+    await device.settle(1)
+    await enable_light_fan_page(device)
+    device.client.select_command(device.entities["idle_page_preference"].key, preference)
+    device.client.number_command(device.entities["idle_timeout_delay"].key, 2)
+    await device.wait_for_state("idle_timeout_delay", 2.0)
+    # Leave for a page other than the expected one, then wait without touching.
+    away = "playlists" if expected != "playlists" else "media"
+    await go_to(device, away)
+    await device.wait_for_state("current_page", expected, timeout=6)
