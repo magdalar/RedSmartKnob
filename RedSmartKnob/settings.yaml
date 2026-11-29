@@ -182,7 +182,6 @@ select:
     # disabled, the navigate_to logic will just confusingly default to the
     # first page.
     options:
-      - "menu"   # TODO: remove
       - "time_or_media"
       - "time"
       - "media"

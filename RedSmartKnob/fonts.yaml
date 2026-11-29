@@ -28,7 +28,7 @@ substitutions:
   icon_pause: "\U000F03E4"  # mdi:pause
   icon_stop: "\U000F04DB"   # mdi:stop
 
-  # font_icons_button
+  # font_icons_button; the page icons also in font_icons_large & font_icons_huge
   icon_clock: "\U000F0150"       # mdi:clock-outline
   icon_playlist: "\U000F0CB8"    # mdi:playlist-music
   icon_play_pause: "\U000F040E"  # mdi:play-pause
@@ -70,6 +70,11 @@ font:
     glyphs:
       - "${icon_thermo_inside}"
       - "${icon_thermo_outside}"
+      # arc menu (lvgl_page_menu.yaml)
+      - "${icon_clock}"
+      - "${icon_music}"
+      - "${icon_playlist}"
+      - "${icon_lightbulb}"
 
   - id: font_icons_huge
     file: ${icons_font}
@@ -79,6 +84,11 @@ font:
       - "${icon_play}"
       - "${icon_pause}"
       - "${icon_stop}"
+      # arc menu (lvgl_page_menu.yaml)
+      - "${icon_clock}"
+      - "${icon_music}"
+      - "${icon_playlist}"
+      - "${icon_lightbulb}"
 
   - id: font_icons_button
     file: ${icons_font}
