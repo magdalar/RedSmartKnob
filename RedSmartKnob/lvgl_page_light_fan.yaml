@@ -33,6 +33,9 @@ lvgl:
               # 1. The Brightness Arc
               - arc:
                   id: light_brightness_arc
+                  # A drag on the arc sets it; don't also let the page take it
+                  # as a swipe (up and down open popups).
+                  gesture_bubble: false
                   align: CENTER
                   width: 94%
                   height: 94%
@@ -97,6 +100,9 @@ lvgl:
               # 1. The Fan Speed Arc
               - arc:
                   id: fan_speed_arc
+                  # A drag on the arc sets it; don't also let the page take it
+                  # as a swipe (up and down open popups).
+                  gesture_bubble: false
                   align: CENTER
                   width: 94%
                   height: 94%
