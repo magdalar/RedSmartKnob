@@ -96,8 +96,9 @@ incremental. [`scripts/esphome`](scripts/esphome) runs the ESPHome version CI
 pins and keeps builds (about 1 GB per device config) in
 `~/.cache/red-smart-knob/esphome/<version>/`, shared by every checkout and
 worktree; plain `esphome` puts them in each config's `.esphome/` instead.
-Running the pinned version removes the caches of older versions; a newer one
-tried with `ESPHOME_VERSION=<version> scripts/esphome ...` is kept.
+Running the pinned version removes the caches of older versions
+(`ESPHOME_KEEP_CACHES=1` keeps them, e.g. while bisecting); a newer one tried
+with `ESPHOME_VERSION=<version> scripts/esphome ...` is kept.
 
 ### Building locally
 

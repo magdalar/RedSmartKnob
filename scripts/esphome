@@ -9,7 +9,8 @@
 # them and rebuilds incrementally. ESPHOME_BUILD_CACHE moves that root.
 #
 # ESPHOME_VERSION picks another release to try; its cache is kept. Running the
-# pinned version removes the caches of older versions, which CI has moved past.
+# pinned version removes the caches of older versions, which CI has moved past,
+# unless ESPHOME_KEEP_CACHES=1 (for bisecting, or comparing versions).
 #
 # One lock per version: two runs of the same version (from other worktrees or
 # sessions) take turns rather than share a build directory. A caller that
@@ -30,7 +31,7 @@ fi
 
 mkdir -p "$ESPHOME_DATA_DIR"
 
-if [ "$version" = "$pinned" ]; then
+if [ "$version" = "$pinned" ] && [ -z "${ESPHOME_KEEP_CACHES:-}" ]; then
   for dir in "$root"/*/; do
     old="$(basename "$dir")"
     [ "$old" != "$pinned" ] || continue
