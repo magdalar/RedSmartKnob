@@ -165,6 +165,13 @@
     "type": "Sensor",
     "unit_of_measurement": "ms"
   },
+  "menu_selection": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:menu",
+    "name": "Menu Selection",
+    "type": "TextSensor"
+  },
   "music_assistant_media_player_entity": {
     "disabled_by_default": false,
     "entity_category": "CONFIG",

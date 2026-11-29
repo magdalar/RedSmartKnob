@@ -1,4 +1,7 @@
-"""Moving between pages with the knob and swipes, and the media controls popup."""
+"""Moving between pages with the knob and swipes, and the media controls popup.
+
+The arc menu popup (swipe down) is in test_menu.py.
+"""
 
 from __future__ import annotations
 
@@ -62,18 +65,21 @@ async def test_swipes_change_page(device: Device) -> None:
 
 
 @pytest.mark.parametrize(("page", "opener"), [
-    ("time", "tap"), ("time", "swipe_up"), ("time", "swipe_down"),
-    ("media", "tap"), ("media", "swipe_up"), ("media", "swipe_down"),
-    ("playlists", "swipe_up"), ("playlists", "swipe_down"),
+    ("time", "tap"), ("time", "swipe_up"),
+    ("media", "tap"), ("media", "swipe_up"),
+    ("playlists", "swipe_up"),
+    ("light_fan", "swipe_up"),
 ])
 async def test_popup_opens_from_page(device: Device, page: str, opener: str) -> None:
     await device.settle(1)
+    if page == "light_fan":
+        await enable_light_fan_page(device)
     await go_to(device, page)
     await device.settle(0.6)
     if opener == "tap":
         await device.tap(180, 180)
     else:
-        await device.swipe(*(SWIPE_UP if opener == "swipe_up" else SWIPE_DOWN))
+        await device.swipe(*SWIPE_UP)
     await device.wait_for_state("currently_active_popup", "media_controls")
     assert device.state_of("current_page") == page
 
