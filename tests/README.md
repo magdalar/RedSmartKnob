@@ -89,9 +89,10 @@ Things worth knowing:
   CST816; at ESPHome's default of 50ms, LVGL never sees a swipe.
 - Saved text settings longer than 254 bytes are lost on `host`: its preferences
   file stores each entry's length in one byte (ESPHome 2026.11.1), and a
-  template text with the default `max_length: 255` needs 256. A test that
-  restarts with a text setting changed must give it a smaller `max_length` in
-  `host/controls.yaml`. The devices aren't affected.
+  template text with the default `max_length: 255` needs 256, so
+  `host/controls.yaml` shortens the entity settings that tests change. Add any
+  other text setting a test needs to survive a restart there. The devices
+  aren't affected.
 
 ## TODO
 

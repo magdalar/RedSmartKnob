@@ -173,9 +173,10 @@ class Device:
     async def shutdown(self) -> None:
         """Disconnect and stop the firmware, if it's running."""
         if self.client is not None:
+            gone = self.proc is None or self.proc.poll() is not None
             try:
-                await self.client.disconnect()
-            except Exception:  # the firmware may already be gone
+                await self.client.disconnect(force=gone)
+            except Exception:  # the firmware may have gone mid-request
                 pass
             self.client = None
         if self.proc is not None and self.proc.poll() is None:
@@ -186,7 +187,10 @@ class Device:
                 self.proc.kill()
 
     async def power_cycle(self) -> None:
-        """Pull the plug and boot again, keeping saved settings."""
+        """Pull the plug and boot again: whatever the firmware hasn't saved yet is lost."""
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait(timeout=10)
         await self.shutdown()
         await self.boot()
 
@@ -246,7 +250,7 @@ class Device:
 
     async def wait_for_state(self, object_id: str, value: object, timeout: float = 5) -> None:
         await wait_for(lambda: self.state_of(object_id) == value, timeout,
-                       f"{object_id} == {value!r} (is {self.state_of(object_id)!r})")
+                       lambda: f"{object_id} == {value!r} (is {self.state_of(object_id)!r})")
 
     # -- screen
 
@@ -270,13 +274,14 @@ class Device:
         await asyncio.sleep(seconds)
 
 
-async def wait_for(predicate: Callable[[], object], timeout: float, what: str) -> object:
+async def wait_for(predicate: Callable[[], object], timeout: float,
+                   what: str | Callable[[], str]) -> object:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if result := predicate():
             return result
         await asyncio.sleep(0.05)
-    raise AssertionError(f"timed out after {timeout}s waiting for {what}")
+    raise AssertionError(f"timed out after {timeout}s waiting for {what() if callable(what) else what}")
 
 
 def _port_open(port: int) -> bool:

@@ -154,11 +154,6 @@ the workflow and commit with a message like `Update to esphome 2026.11.1`.
   - Controls mode: a knob that connects while the player is paused shows
     `00:00 / 99:99` until playback resumes. The position label is only
     refreshed by the 1-second tick while playing (`RedSmartKnob/mediaplayer.yaml`).
-  - Changing an entity setting (media player, weather, light, ...) saves it
-    only when the knob reboots a minute later. The immediate
-    `global_preferences->sync()` in `slow_trigger_reboot_sequence` runs before
-    ESPHome stores the new value, so power-cycling the knob within that minute
-    loses the change.
 
 ## References and Inspirations
 

@@ -81,3 +81,18 @@ lvgl:
 packages:
   app_main: !include ../../RedSmartKnob/main.yaml
 
+
+# The host platform's preferences file stores each entry's length in one byte,
+# so a text with the default max_length (255, a 256-byte entry) is never saved
+# (ESPHome 2026.11.1). Shorten the saved settings here; devices aren't affected.
+text:
+  - id: !extend preference_media_player_entity
+    max_length: 100
+  - id: !extend preference_weather_entity
+    max_length: 100
+  - id: !extend preference_indoor_temp_entity
+    max_length: 100
+  - id: !extend target_light_entity
+    max_length: 100
+  - id: !extend target_fan_entity
+    max_length: 100

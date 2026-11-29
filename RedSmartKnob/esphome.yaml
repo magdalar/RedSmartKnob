@@ -69,12 +69,15 @@ script:
     mode: restart
     then:
       - logger.log: "Reboot requested. Waiting a minute for further updates..."
-      # Sync immediately, in case the user tries to power cycle.
-      - lambda: |-
-          global_preferences->sync();
       - lvgl.label.update:
           id: top_reboot_label
           hidden: false
+      # Save the new setting now, in case the knob is unplugged before the
+      # reboot. A text entity stores its new value only after its set_action
+      # (which runs this script) returns, so let that happen first.
+      - delay: 100ms
+      - lambda: |-
+          global_preferences->sync();
       - delay: 60s
       - script.execute: trigger_reboot_sequence
 
