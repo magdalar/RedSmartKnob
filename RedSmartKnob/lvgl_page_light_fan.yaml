@@ -69,13 +69,13 @@ lvgl:
                   width: 25%
                   height: 25%
                   radius: 1000  # perfect circle
-                  # Not checkable: a tap would check it before HA answers, and
-                  # it'd stay wrong if HA ignores the toggle. HA's state sets it.
+                  checkable: true
                   styles: rsk_bg_accent_dark
                   checked:
                     styles: rsk_bg_accent
                   on_single_click:
                     - script.execute: light_toggle
+                    - script.execute: light_button_confirm
                   widgets:
                     - label:
                         id: light_toggle_button_label
@@ -129,13 +129,13 @@ lvgl:
                   width: 25%
                   height: 25%
                   radius: 1000  # perfect circle
-                  # Not checkable: a tap would check it before HA answers, and
-                  # it'd stay wrong if HA ignores the toggle. HA's state sets it.
+                  checkable: true
                   styles: rsk_bg_accent_dark
                   checked:
                     styles: rsk_bg_accent
                   on_single_click:
                     - script.execute: fan_toggle
+                    - script.execute: fan_button_confirm
                   widgets:
                     - label:
                         styles: rsk_font_color_on_accent

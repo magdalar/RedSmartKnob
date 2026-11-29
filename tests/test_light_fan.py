@@ -145,15 +145,17 @@ async def test_toggle_button(device: Device, side: str) -> None:
 
 
 @pytest.mark.parametrize("side", ["light", "fan"])
-async def test_toggle_button_follows_ha_not_the_tap(device: Device, side: str) -> None:
-    # HA leaves the entity as it is (it's unavailable, say): the button must
-    # keep showing what HA says, not flip on the tap.
+async def test_toggle_button_reverts_if_ha_ignores_it(device: Device, side: str) -> None:
+    # The button flips at once on a tap. If HA leaves the entity as it is (it's
+    # unavailable, say), it goes back to HA's state after a few seconds.
     entity_id = DEFAULT_LIGHT if side == "light" else DEFAULT_FAN
     device.set_ha_state(entity_id, "off")
     off = await page_with(device)
     await device.tap(*BUTTONS[side])
     await device.wait_for_action(f"{side}.toggle")
-    await device.settle(0.5)
+    await device.settle(0.3)
+    assert button_colour(device, side) != off[side]
+    await device.settle(3.5)
     assert button_colour(device, side) == off[side]
 
 

@@ -246,6 +246,28 @@ esphome:
             }
 
 script:
+  # A tap flips a toggle button at once, so it feels responsive. If HA hasn't
+  # confirmed within a few seconds (the entity is unavailable, say), it
+  # wouldn't send anything, so set the button back to the state HA last
+  # reported. Another tap restarts the wait.
+  - id: light_button_confirm
+    mode: restart
+    then:
+      - delay: 3s
+      - lvgl.widget.update:
+          id: light_toggle_button
+          state:
+            checked: !lambda 'return id(light_current_state).has_state() && id(light_current_state).state;'
+
+  - id: fan_button_confirm
+    mode: restart
+    then:
+      - delay: 3s
+      - lvgl.widget.update:
+          id: fan_toggle_button
+          state:
+            checked: !lambda 'return id(fan_current_state).has_state() && id(fan_current_state).state;'
+
   - id: fan_toggle
     then:
       - logger.log: "Fan toggled"
