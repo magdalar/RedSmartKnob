@@ -68,14 +68,17 @@ script:
   - id: slow_trigger_reboot_sequence
     mode: restart
     then:
-      - logger.log: "Reboot requested. Waiting a minute for further updates..."
-      # Sync immediately, in case the user tries to power cycle.
-      - lambda: |-
-          global_preferences->sync();
+      - logger.log: "Reboot requested. Waiting ${reboot_request_delay} for further updates..."
       - lvgl.label.update:
           id: top_reboot_label
           hidden: false
-      - delay: 60s
+      # Save the new setting now, in case the knob is unplugged before the
+      # reboot. A text entity stores its new value only after its set_action
+      # (which runs this script) returns, so let that happen first.
+      - delay: 100ms
+      - lambda: |-
+          global_preferences->sync();
+      - delay: ${reboot_request_delay}
       - script.execute: trigger_reboot_sequence
 
 # vim: set tabstop=2 shiftwidth=2 expandtab:

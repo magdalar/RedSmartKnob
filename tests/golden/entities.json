@@ -1,0 +1,320 @@
+{
+  "connection_status": {
+    "device_class": "connectivity",
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "name": "Connection Status",
+    "type": "BinarySensor"
+  },
+  "current_media_type": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:music",
+    "name": "Current Media Type",
+    "type": "TextSensor"
+  },
+  "current_page": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:tablet-dashboard",
+    "name": "Current Page",
+    "type": "TextSensor"
+  },
+  "currently_active_popup": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:forum-outline",
+    "name": "Currently Active Popup",
+    "type": "TextSensor"
+  },
+  "date_format": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:calendar-clock",
+    "mode": "TEXT",
+    "name": "Date Format",
+    "type": "Text"
+  },
+  "display_album_art": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:album",
+    "name": "Display Album Art",
+    "type": "Switch"
+  },
+  "display_backlight": {
+    "disabled_by_default": false,
+    "entity_category": "NONE",
+    "name": "Display Backlight",
+    "supported_color_modes": [
+      "BRIGHTNESS"
+    ],
+    "type": "Light"
+  },
+  "esphome_version": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:new-box",
+    "name": "ESPHome Version",
+    "type": "TextSensor"
+  },
+  "heap_free": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:counter",
+    "name": "Heap Free",
+    "state_class": "MEASUREMENT",
+    "type": "Sensor",
+    "unit_of_measurement": "B"
+  },
+  "heap_max_block": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:counter",
+    "name": "Heap Max Block",
+    "state_class": "MEASUREMENT",
+    "type": "Sensor",
+    "unit_of_measurement": "B"
+  },
+  "homeassistant_base_uri": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:cloud-arrow-down",
+    "mode": "TEXT",
+    "name": "HomeAssistant Base URI",
+    "type": "Text"
+  },
+  "idle_page_preference": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "name": "Idle Page Preference",
+    "options": [
+      "time_or_media",
+      "time",
+      "media",
+      "playlists",
+      "light_fan"
+    ],
+    "type": "Select"
+  },
+  "idle_timeout_delay": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:timer-outline",
+    "max_value": 120.0,
+    "min_value": 1.0,
+    "mode": "BOX",
+    "name": "Idle timeout delay",
+    "step": 1.0,
+    "type": "Number",
+    "unit_of_measurement": "s"
+  },
+  "indoor_temperature_entity": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:home-thermometer-outline",
+    "mode": "TEXT",
+    "name": "Indoor Temperature Entity",
+    "type": "Text"
+  },
+  "light_fan_page__enabled": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:ceiling-fan-light",
+    "name": "Light⁄Fan Page: Enabled",
+    "type": "Switch"
+  },
+  "light_fan_page__fan_entity": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:fan",
+    "mode": "TEXT",
+    "name": "Light⁄Fan Page: Fan Entity",
+    "type": "Text"
+  },
+  "light_fan_page__fan_label__optional_": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:fan",
+    "mode": "TEXT",
+    "name": "Light⁄Fan Page: Fan Label (Optional)",
+    "type": "Text"
+  },
+  "light_fan_page__light_entity": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:lightbulb",
+    "mode": "TEXT",
+    "name": "Light⁄Fan Page: Light Entity",
+    "type": "Text"
+  },
+  "light_fan_page__light_name__optional_": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:lightbulb",
+    "mode": "TEXT",
+    "name": "Light⁄Fan Page: Light Name (Optional)",
+    "type": "Text"
+  },
+  "loop_time": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:timer-outline",
+    "name": "Loop Time",
+    "state_class": "MEASUREMENT",
+    "type": "Sensor",
+    "unit_of_measurement": "ms"
+  },
+  "music_assistant_media_player_entity": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "mode": "TEXT",
+    "name": "Music Assistant Media Player Entity",
+    "type": "Text"
+  },
+  "playlist_1": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:playlist-music",
+    "mode": "TEXT",
+    "name": "Playlist 1",
+    "type": "Text"
+  },
+  "playlist_1_name": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:playlist-music",
+    "mode": "TEXT",
+    "name": "Playlist 1 Name",
+    "type": "Text"
+  },
+  "playlist_2": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:playlist-music",
+    "mode": "TEXT",
+    "name": "Playlist 2",
+    "type": "Text"
+  },
+  "playlist_2_name": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:playlist-music",
+    "mode": "TEXT",
+    "name": "Playlist 2 Name",
+    "type": "Text"
+  },
+  "playlist_3": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:playlist-music",
+    "mode": "TEXT",
+    "name": "Playlist 3",
+    "type": "Text"
+  },
+  "playlist_3_name": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:playlist-music",
+    "mode": "TEXT",
+    "name": "Playlist 3 Name",
+    "type": "Text"
+  },
+  "playlist_shuffle": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:album",
+    "name": "Playlist Shuffle",
+    "type": "Switch"
+  },
+  "reset_reason": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:restart",
+    "name": "Reset Reason",
+    "type": "TextSensor"
+  },
+  "restart": {
+    "device_class": "restart",
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:restart",
+    "name": "Restart",
+    "type": "Button"
+  },
+  "screen_rotation": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:rotate-left",
+    "name": "Screen Rotation",
+    "options": [
+      "0°",
+      "90°",
+      "180°",
+      "270°"
+    ],
+    "type": "Select"
+  },
+  "screen_timeout_delay": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:timer-outline",
+    "max_value": 3600.0,
+    "min_value": 15.0,
+    "mode": "BOX",
+    "name": "Screen timeout delay",
+    "step": 5.0,
+    "type": "Number",
+    "unit_of_measurement": "s"
+  },
+  "sleep_timer__audibook_auto-pause_after": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:bed-clock",
+    "max_value": 1440.0,
+    "min_value": 0.0,
+    "mode": "BOX",
+    "name": "Sleep Timer: Audibook Auto-Pause After",
+    "step": 1.0,
+    "type": "Number",
+    "unit_of_measurement": "m"
+  },
+  "sleep_timer__music_auto-pause_after": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:bed-clock",
+    "max_value": 1440.0,
+    "min_value": 0.0,
+    "mode": "BOX",
+    "name": "Sleep Timer: Music Auto-Pause After",
+    "step": 1.0,
+    "type": "Number",
+    "unit_of_measurement": "m"
+  },
+  "theme_accent_color": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:palette",
+    "name": "Theme Accent Color",
+    "supported_color_modes": [
+      "RGB"
+    ],
+    "type": "Light"
+  },
+  "time_format": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:clock-outline",
+    "mode": "TEXT",
+    "name": "Time Format",
+    "type": "Text"
+  },
+  "weather_entity": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:sun-thermometer-outline",
+    "mode": "TEXT",
+    "name": "Weather Entity",
+    "type": "Text"
+  }
+}

@@ -73,6 +73,90 @@ Follow the Flash links to install.
   </tbody>
 </table>
 
+## Development
+
+### Tools
+
+  - [uv](https://docs.astral.sh/uv/) (provides `uvx`, used to install ESPHome and run `ewt-gen`)
+  - ESPHome, at the version CI pins in
+    [`.github/workflows/publish-firmware.yaml`](.github/workflows/publish-firmware.yaml)
+    (currently `2026.11.1`; the configs require at least the `min_version` in
+    [`RedSmartKnob/esphome.yaml`](RedSmartKnob/esphome.yaml)):
+    `uv tool install esphome==2026.11.1`
+  - `git` and GNU `patch` (the Opus codec pulled in by sendspin patches its
+    sources at build time and fails with "'patch' command not found" without it)
+  - `esptool` (bundled with ESPHome) and USB access to the device, for flashing
+  - For the tests: a C++ compiler, SDL2 and Xvfb (on Debian/Ubuntu:
+    `apt install build-essential libsdl2-dev xvfb`), and a Python venv with
+    `tests/requirements.txt`
+
+ESPHome downloads the ESP-IDF toolchain on first build (about 2 GB in
+`~/.cache/esphome`, plus about 1.3 GB per device build under its `.esphome/`).
+A cold build takes several minutes; later builds are incremental.
+
+### Building locally
+
+Use the `*.dev.yaml` configs. The plain `*.sendspin.yaml` / `*.controls.yaml`
+configs pull their packages from the `main` branch on GitHub, so they build
+what is published, not your local edits. The dev configs include the local
+`device/packages.yaml` and `RedSmartKnob/` instead, and read Wi-Fi and API
+credentials from `secrets.yaml`.
+
+```bash
+cd devices/guition-redknob-jc3636k518c
+cp secrets.yaml.example secrets.yaml     # then edit it
+openssl rand -base64 32                  # a valid api_encryption_key
+
+esphome config  redknob.sendspin.dev.yaml   # validate (seconds)
+esphome compile redknob.sendspin.dev.yaml   # build
+esphome run     redknob.sendspin.dev.yaml   # build + flash over USB or OTA, then show logs
+```
+
+For the Red Smart Knob, flash the ESP32-S3 (it shows up as `/dev/ttyACM0`);
+see the [device notes](devices/guition-redknob-jc3636k518c/README.md#device-notes)
+about its two chips.
+
+### Tests
+
+`scripts/test.sh` checks a change without hardware: it validates every dev
+config, then builds the app for ESPHome's `host` platform (a Linux program
+drawing the 360x360 UI into an SDL window) and runs the tests in `tests/`
+against it. A fake Home Assistant talks to the device over the native API,
+tests can tap, swipe and restart it, and screenshots are compared with
+`tests/golden/`. `--devices` also compiles every device's dev configs.
+[`tests/README.md`](tests/README.md) has the details.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
+scripts/test.sh                                   # under a minute once built
+ESPHOME_VERSION=2026.12.0 scripts/test.sh --devices  # try a new ESPHome release
+```
+
+### Firmware site (CI)
+
+Once a day (10:23 UTC), the GitHub workflow checks whether `scripts/`,
+`RedSmartKnob/`, `devices/` or the workflow itself changed since its last
+successful run, and if so builds every non-dev config and publishes the ESP
+Web Tools installer pages to GitHub Pages. To publish right away, run it by
+hand from the repository's Actions tab on GitHub ("Run workflow"). To reproduce it locally (note
+`prepare-ci.sh` rewrites the configs in place, so run it on a scratch copy or
+`git checkout -- RedSmartKnob devices` afterwards):
+
+```bash
+./scripts/prepare-ci.sh -f 2026.11.28.0
+./scripts/build-firmware.sh -f 2026.11.28.0 -o site
+```
+
+To move to a new ESPHome release, run
+`ESPHOME_VERSION=<new> scripts/test.sh --devices`, then change the version in
+the workflow and commit with a message like `Update to esphome 2026.11.1`.
+
+## Known issues
+
+  - Controls mode: a knob that connects while the player is paused shows
+    `00:00 / 99:99` until playback resumes. The position label is only
+    refreshed by the 1-second tick while playing (`RedSmartKnob/mediaplayer.yaml`).
+
 ## References and Inspirations
 
   - https://github.com/RealDeco/sendspin-guition

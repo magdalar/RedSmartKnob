@@ -1,0 +1,416 @@
+"""Fixtures for the host UI regression tests.
+
+Each test gets a fresh firmware process (tests/host/*.yaml built for ESPHome's
+`host` platform) drawing into its own Xvfb display, and a native API client
+that plays the part of Home Assistant: it answers the device's entity state
+subscriptions, records the HA actions the device calls, and can call the
+test-only API actions defined in tests/host/controls.yaml.
+
+See tests/README.md for how to build the firmware and run the tests.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import socket
+import subprocess
+import time
+from collections.abc import AsyncIterator, Callable, Iterator
+from pathlib import Path
+
+import pytest
+import pytest_asyncio
+from aioesphomeapi import (APIClient, EntityInfo, EntityState, HomeassistantServiceCall,
+                           UserService)
+from PIL import Image, ImageChops
+from Xlib import X, display as xdisplay
+from Xlib.ext import xtest
+
+from fake_ha import FakeEntity, ha_format
+from image_server import ImageServer
+
+TESTS_DIR = Path(__file__).parent
+GOLDEN_DIR = TESTS_DIR / "golden"
+OUTPUT_DIR = TESTS_DIR / "output"
+SCREEN = (360, 360)
+API_PORT = 6053
+
+# A pixel counts as changed when any channel differs by more than this, and a
+# screenshot fails when more than this fraction of unmasked pixels changed.
+PIXEL_THRESHOLD = 24
+MAX_CHANGED_FRACTION = 0.002
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--firmware",
+        default=str(TESTS_DIR / "host/.esphome/build/knob-host/.pioenvs/knob-host/program"),
+        help="host firmware binary built from tests/host/controls.yaml",
+    )
+    parser.addoption(
+        "--update-golden",
+        action="store_true",
+        help="write screenshots to tests/golden/ instead of comparing against them",
+    )
+
+
+# --------------------------------------------------------------------------- X
+
+
+class XServer:
+    """An Xvfb server the size of the device's screen."""
+
+    def __init__(self) -> None:
+        read_fd, write_fd = os.pipe()
+        self.proc = subprocess.Popen(
+            ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", f"{SCREEN[0]}x{SCREEN[1]}x24",
+             "-nolisten", "tcp"],
+            pass_fds=[write_fd],
+            stderr=subprocess.DEVNULL,
+        )
+        os.close(write_fd)
+        with os.fdopen(read_fd) as f:
+            number = f.readline().strip()
+        if not number:
+            raise RuntimeError("Xvfb did not start")
+        self.name = f":{number}"
+        self.conn = xdisplay.Display(self.name)
+
+    def screenshot(self) -> Image.Image:
+        root = self.conn.screen().root
+        raw = root.get_image(0, 0, SCREEN[0], SCREEN[1], X.ZPixmap, 0xFFFFFFFF)
+        return Image.frombytes("RGB", SCREEN, raw.data, "raw", "BGRX")
+
+    def move(self, x: int, y: int) -> None:
+        xtest.fake_input(self.conn, X.MotionNotify, x=x, y=y)
+        self.conn.sync()
+
+    def press(self, x: int, y: int) -> None:
+        self.move(x, y)
+        xtest.fake_input(self.conn, X.ButtonPress, 1)
+        self.conn.sync()
+
+    def release(self) -> None:
+        xtest.fake_input(self.conn, X.ButtonRelease, 1)
+        self.conn.sync()
+
+    def close(self) -> None:
+        self.conn.close()
+        self.proc.terminate()
+        self.proc.wait(timeout=10)
+
+
+# ---------------------------------------------------------------------- device
+
+
+class Device:
+    """The host firmware plus the fake Home Assistant connected to it, across reboots.
+
+    Like a real device and a real HA, the firmware's saved settings (its
+    ESPHOME_PREFDIR) and HA's entity states last for the whole test. What the
+    API connection collects (subscriptions, HA actions, the device's entities
+    and their states) starts afresh at each boot. `boots` counts boots, and the
+    log of every boot goes to tests/output/<test>.log.
+    """
+
+    def __init__(self, firmware: Path, x: XServer, prefdir: Path, log_path: Path) -> None:
+        self.firmware = firmware
+        self.x = x
+        self.prefdir = prefdir
+        self.log_path = log_path
+        self.proc: subprocess.Popen | None = None
+        self.client: APIClient | None = None
+        self.boots = 0
+        # Entity state the fake HA serves: {(entity_id, attribute or None): state}.
+        self.ha_states: dict[tuple[str, str | None], str] = {}
+        # Fake HA entities that react to actions (tests/fake_ha.py), by entity id.
+        self.ha_entities: dict[str, FakeEntity] = {}
+        self._reset_connection()
+
+    def _reset_connection(self) -> None:
+        # In the order the device subscribed, which is the order HA sends updates in.
+        self.subscriptions: list[tuple[str, str | None]] = []
+        self.actions: list[HomeassistantServiceCall] = []
+        self.services: dict[str, UserService] = {}
+        self.entities: dict[str, EntityInfo] = {}
+        self.states: dict[int, EntityState] = {}
+
+    # -- power
+
+    async def boot(self, connect: bool = True) -> None:
+        """Start the firmware, and connect the fake HA to it unless `connect` is False."""
+        if _port_open(API_PORT):
+            pytest.fail(f"port {API_PORT} is in use: is another firmware instance running?")
+        self._reset_connection()
+        self.boots += 1
+        env = dict(os.environ, DISPLAY=self.x.name, ESPHOME_PREFDIR=str(self.prefdir),
+                   SDL_AUDIODRIVER="dummy")
+        with self.log_path.open("a") as log:
+            log.write(f"===== boot {self.boots} =====\n")
+            log.flush()
+            self.proc = subprocess.Popen([str(self.firmware)], stdout=log,
+                                         stderr=subprocess.STDOUT, env=env)
+        proc = self.proc
+        await wait_for(lambda: proc.poll() is not None or _port_open(API_PORT), 15,
+                       "the firmware's API port")
+        if proc.poll() is not None:
+            pytest.fail(f"firmware exited with {proc.returncode}; see {self.log_path}")
+        if connect:
+            await self.connect_ha()
+
+    async def connect_ha(self) -> None:
+        """Connect the fake HA, as HA does when it starts or the device appears."""
+        assert self.client is None, "the fake HA is already connected"
+        self._reset_connection()
+        client = self.client = APIClient("127.0.0.1", API_PORT, None)
+        await client.connect(login=True)
+        entities, services = await client.list_entities_services()
+        self.entities = {e.object_id: e for e in entities}
+        self.services = {s.name: s for s in services}
+        client.subscribe_states(lambda s: self.states.__setitem__(s.key, s))
+
+        def on_state_sub(entity_id: str, attribute: str | None) -> None:
+            key = (entity_id, attribute or None)
+            if key not in self.subscriptions:
+                self.subscriptions.append(key)
+            if key in self.ha_states:
+                client.send_home_assistant_state(entity_id, attribute, self.ha_states[key])
+
+        client.subscribe_service_calls(self._on_action)
+        client.subscribe_home_assistant_states(on_state_sub, on_state_sub)
+
+    async def disconnect_ha(self) -> None:
+        """Disconnect the fake HA, as when HA restarts. The firmware keeps running."""
+        assert self.client is not None, "the fake HA isn't connected"
+        await self.client.disconnect()
+        self.client = None
+
+    async def shutdown(self) -> None:
+        """Disconnect and stop the firmware, if it's running."""
+        if self.client is not None:
+            gone = self.proc is None or self.proc.poll() is not None
+            try:
+                await self.client.disconnect(force=gone)
+            except Exception:  # the firmware may have gone mid-request
+                pass
+            self.client = None
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+
+    async def power_cycle(self) -> None:
+        """Pull the plug and boot again: whatever the firmware hasn't saved yet is lost."""
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait(timeout=10)
+        await self.shutdown()
+        await self.boot()
+
+    async def wait_for_restart(self, timeout: float = 10) -> None:
+        """Wait for the firmware to restart itself, then boot it again.
+
+        On the host platform a restart (button, OTA, a settings change) ends the
+        process with exit code 0; this boots it again, as the bootloader would.
+        """
+        proc = self.proc
+        await wait_for(lambda: proc.poll() is not None, timeout, "the firmware to restart")
+        assert proc.returncode == 0, f"firmware exited with {proc.returncode}; see {self.log_path}"
+        await self.shutdown()
+        await self.boot()
+
+    # -- logs
+
+    def log(self) -> str:
+        return re.sub(r"\x1b\[[0-9;]*m", "", self.log_path.read_text(errors="replace"))
+
+    def errors(self) -> list[str]:
+        return [line for line in self.log().splitlines() if "[E][" in line]
+
+    # -- Home Assistant side
+
+    def set_ha_state(self, entity_id: str, state: str, **attributes: object) -> None:
+        """Set an entity's state and attributes, as HA would, and push any the device follows.
+
+        Attribute values are sent the way HA's ESPHome integration formats them
+        (`fake_ha.ha_format`); a None attribute is removed and not sent.
+        """
+        self.ha_states[(entity_id, None)] = state
+        changed = {(entity_id, None)}
+        for name, value in attributes.items():
+            key = (entity_id, name)
+            if (text := ha_format(value)) is None:
+                self.ha_states.pop(key, None)
+            else:
+                self.ha_states[key] = text
+                changed.add(key)
+        # HA's ESPHome integration tracks each (entity, attribute) subscription
+        # separately, so one state change reaches the device in subscription order.
+        if self.client is None:
+            return
+        for key in self.subscriptions:
+            if key in changed:
+                self.client.send_home_assistant_state(key[0], key[1], self.ha_states[key])
+
+    def add_ha_entity(self, entity: FakeEntity) -> FakeEntity:
+        """Have the fake HA serve `entity` and apply the actions the device calls on it."""
+        self.ha_entities[entity.entity_id] = entity
+        self.publish(entity)
+        return entity
+
+    def publish(self, entity: FakeEntity) -> None:
+        """Push an entity's current state, e.g. after a test changed it "remotely"."""
+        self.set_ha_state(entity.entity_id, entity.state, **entity.attributes)
+
+    def _on_action(self, call: HomeassistantServiceCall) -> None:
+        self.actions.append(call)
+        entity = self.ha_entities.get(call.data.get("entity_id", ""))
+        if entity is not None and entity.handle(call.service, call.data):
+            self.publish(entity)
+
+    def actions_named(self, name: str) -> list[HomeassistantServiceCall]:
+        return [a for a in self.actions if a.service == name]
+
+    async def wait_for_action(self, name: str, timeout: float = 5) -> HomeassistantServiceCall:
+        return await wait_for(lambda: next(iter(self.actions_named(name)), None), timeout,
+                              f"HA action {name}")
+
+    # -- device side
+
+    async def call(self, action: str, **data: object) -> None:
+        """Call one of the API actions (test hooks in tests/host/controls.yaml)."""
+        await self.client.execute_service(self.services[action], data)
+
+    def press_button(self, object_id: str) -> None:
+        self.client.button_command(self.entities[object_id].key)
+
+    def state_of(self, object_id: str) -> object:
+        state = self.states.get(self.entities[object_id].key)
+        return getattr(state, "state", None)
+
+    async def wait_for_state(self, object_id: str, value: object, timeout: float = 5) -> None:
+        await wait_for(lambda: self.state_of(object_id) == value, timeout,
+                       lambda: f"{object_id} == {value!r} (is {self.state_of(object_id)!r})")
+
+    # -- screen
+
+    async def tap(self, x: int, y: int, hold: float = 0.15) -> None:
+        self.x.press(x, y)
+        await asyncio.sleep(hold)
+        self.x.release()
+
+    async def swipe(self, start: tuple[int, int], end: tuple[int, int],
+                    duration: float = 0.3, steps: int = 60) -> None:
+        """Drag with continuous motion; LVGL drops a gesture if a read sees no movement."""
+        self.x.press(*start)
+        for i in range(1, steps + 1):
+            await asyncio.sleep(duration / steps)
+            self.x.move(start[0] + (end[0] - start[0]) * i // steps,
+                        start[1] + (end[1] - start[1]) * i // steps)
+        self.x.release()
+
+    async def settle(self, seconds: float = 1.0) -> None:
+        """Let LVGL finish animations and redraw."""
+        await asyncio.sleep(seconds)
+
+
+async def wait_for(predicate: Callable[[], object], timeout: float,
+                   what: str | Callable[[], str]) -> object:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if result := predicate():
+            return result
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"timed out after {timeout}s waiting for {what() if callable(what) else what}")
+
+
+def _port_open(port: int) -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+@pytest.fixture(scope="session")
+def firmware(request: pytest.FixtureRequest) -> Path:
+    path = Path(request.config.getoption("--firmware"))
+    if not path.exists():
+        pytest.skip(f"host firmware not built: {path} (see tests/README.md)")
+    return path
+
+
+@pytest.fixture
+def image_server() -> Iterator[ImageServer]:
+    """Album art over HTTP on 127.0.0.1 (tests/image_server.py)."""
+    server = ImageServer()
+    yield server
+    server.close()
+
+
+@pytest.fixture
+def xserver() -> Iterator[XServer]:
+    x = XServer()
+    yield x
+    x.close()
+
+
+@pytest_asyncio.fixture
+async def device(firmware: Path, xserver: XServer, tmp_path: Path,
+                 request: pytest.FixtureRequest) -> AsyncIterator[Device]:
+    """A booted device; fails the test if the firmware died or logged an error."""
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    log_path = OUTPUT_DIR / f"{request.node.name}.log"
+    log_path.unlink(missing_ok=True)
+    dev = Device(firmware, xserver, tmp_path / "prefs", log_path)
+    try:
+        # @pytest.mark.no_ha boots without the fake HA; the test calls connect_ha().
+        await dev.boot(connect=request.node.get_closest_marker("no_ha") is None)
+        yield dev
+        proc = dev.proc
+        assert proc.poll() is None, f"firmware exited with {proc.returncode}; see {log_path}"
+        assert dev.errors() == [], f"firmware logged errors; see {log_path}"
+    finally:
+        await dev.shutdown()
+
+
+# ------------------------------------------------------------------- golden
+
+
+Box = tuple[int, int, int, int]  # left, top, right, bottom
+
+
+@pytest.fixture
+def check_screen(device: Device, request: pytest.FixtureRequest) -> Callable[..., None]:
+    """Compare the screen against tests/golden/<name>.png, ignoring `masks` boxes."""
+    update = request.config.getoption("--update-golden")
+
+    def check(name: str, masks: tuple[Box, ...] = ()) -> None:
+        actual = device.x.screenshot()
+        golden_path = GOLDEN_DIR / f"{name}.png"
+        if update or not golden_path.exists():
+            GOLDEN_DIR.mkdir(exist_ok=True)
+            actual.save(golden_path)
+            if not update:
+                pytest.fail(f"no golden image yet; wrote {golden_path}, check it and rerun")
+            return
+
+        golden = Image.open(golden_path).convert("RGB")
+        diff = ImageChops.difference(actual, golden).convert("L")
+        changed = diff.point(lambda v: 255 if v > PIXEL_THRESHOLD else 0)
+        total = SCREEN[0] * SCREEN[1]
+        for box in masks:
+            changed.paste(0, box)
+            total -= (box[2] - box[0]) * (box[3] - box[1])
+        count = changed.histogram()[255]
+        if count > MAX_CHANGED_FRACTION * total:
+            actual.save(OUTPUT_DIR / f"{name}.actual.png")
+            # Golden dimmed, changed pixels in red.
+            overlay = Image.blend(golden, Image.new("RGB", SCREEN, "white"), 0.6)
+            overlay.paste((255, 0, 0), mask=changed)
+            overlay.save(OUTPUT_DIR / f"{name}.diff.png")
+            pytest.fail(f"{name}: {count} of {total} pixels differ from {golden_path.name}; "
+                        f"see tests/output/{name}.actual.png and .diff.png")
+
+    return check

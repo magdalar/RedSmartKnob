@@ -22,6 +22,31 @@ globals:
     type: int
     initial_value: '-1'
 
+select:
+  - platform: template
+    id: current_media_type
+    internal: true
+    optimistic: true
+    options:
+      - "none"
+      - "music"
+      - "audiobook"
+      - "podcast"
+      - "other"
+    initial_option: "none"
+    on_value:
+      - text_sensor.template.publish:
+          id: public_current_media_type
+          state: !lambda 'return x;'
+
+text_sensor:
+  # A read-only copy of the current_media_type, published to HA.
+  - platform: template
+    id: public_current_media_type
+    name: "Current Media Type"
+    icon: "mdi:music"
+    entity_category: diagnostic
+
 text:
   - platform: template
     name: "Music Assistant Media Player Entity"
@@ -40,7 +65,14 @@ text:
           if (!x.starts_with("media_player.")) {
             // It's bad, reject it. Don't need to reboot.
             ESP_LOGW("actions_time", "Rejecting invalid media_player entity; must start with \"media_player.\"; found: %s", x.c_str());
-            id(preference_media_player_entity).publish_state(id(preference_media_player_entity).state);
+            // ESPHome saves the value it got once this action returns, even a
+            // rejected one; set the current value again right after that.
+            auto *setting = id(preference_media_player_entity);
+            const std::string current = setting->state;
+            setting->publish_state(current);
+            App.scheduler.set_timeout(setting, "revert_rejected", 0, [setting, current]() {
+              setting->make_call().set_value(current).perform();
+            });
             return;
           }
           // New value accepted, ask for a reboot.
@@ -122,11 +154,13 @@ script:
 
           // --- FORMAT AND UPDATE THE TEXT LABEL ---
           // Break down position into minutes and seconds
-          int pos_min = (int)position_secs / 60;
+          int pos_hours = (int)position_secs / 3600;
+          int pos_min = ((int)position_secs % 3600) / 60;
           int pos_sec = (int)position_secs % 60;
 
           // Break down duration into minutes and seconds
-          int dur_min = (int)duration_secs / 60;
+          int dur_hours = (int)duration_secs / 3600;
+          int dur_min = ((int)duration_secs % 3600) / 60;
           int dur_sec = (int)duration_secs % 60;
           if (pos_sec % 10 == 0) {
             ESP_LOGD("actions_media", "Position: %.1f/%.1f (%.1f%%)",
@@ -135,8 +169,13 @@ script:
 
           // Create a temporary buffer to hold the formatted text.
           char buffer[32];
-          snprintf(buffer, sizeof(buffer), "%02d:%02d / %02d:%02d",
-                   pos_min, pos_sec, dur_min, dur_sec);
+          if (dur_hours > 0) {
+            snprintf(buffer, sizeof(buffer), "%02d:%02d:%02d / %02d:%02d:%02d",
+                     pos_hours, pos_min, pos_sec, dur_hours, dur_min, dur_sec);
+          } else {
+            snprintf(buffer, sizeof(buffer), "%02d:%02d / %02d:%02d",
+                     pos_min, pos_sec, dur_min, dur_sec);
+          }
 
           // Push the formatted string to the LVGL label
           lv_label_set_text(id(overlay_track_time_label), buffer);
@@ -146,8 +185,12 @@ script:
   - id: handle_media_playing
     then:
       - lambda: |-
+          bool was_playing = id(is_media_playing);
           id(is_media_playing) = true;
           ESP_LOGI("actions_media", "Media started playing.");
+          if (!was_playing) {  // don't reset if already playing
+            id(handle_media_sleep_timer_maybe_restart)->execute();
+          }
       - lvgl.label.update:
           id:
             - overlay_huge_play_pause_indicator
@@ -159,10 +202,8 @@ script:
             - time_play_pause_indicator_label
           text: "${icon_play}"
           hidden: false
-      # Reset the idle timer; the screen will wake up if it was off, and after
-      # a delay, we'll go to the appropriate idle page, unless the user does
-      # something else.
-      - script.execute: reset_idle_timer
+      # TODO: consider this, if we don't get triggered every track change
+      # - script.execute: reset_idle_timer
 
   - id: handle_media_announcement
     then:
@@ -176,8 +217,9 @@ script:
   - id: handle_media_paused
     then:
       - lambda: |-
-          id(is_media_playing) = false;
           ESP_LOGI("actions_media", "Media paused playing.");
+          id(is_media_playing) = false;
+          id(media_sleep_timer)->stop();
       # Display a paused icon overlay.
       - lvgl.label.update:
           id:
@@ -191,8 +233,9 @@ script:
   - id: handle_media_stopped
     then:
       - lambda: |-
-          id(is_media_playing) = false;
           ESP_LOGI("actions_media", "Media stopped playing.");
+          id(is_media_playing) = false;
+          id(media_sleep_timer)->stop();
       # Display a stopped icon overlay.
       - lvgl.label.update:
           id:
@@ -209,6 +252,10 @@ script:
     then:
       - lambda: |-
           ESP_LOGI("actions_media", "Muted.");
+          if (id(current_media_type).current_option() == "audiobook") {
+            ESP_LOGI("actions_media", "Auto-pausing audiobook on mute.");
+            id(set_media_pause)->execute();
+          }
       # TODO: Add a mute icon to the media pages?
       - lvgl.slider.update:
           id: volume_control_widget
@@ -239,6 +286,93 @@ script:
             format: "Vol: %.0f%%"
             args: [ "volume * 100" ]
 
+  - id: media_sleep_timer
+    mode: restart
+    then:
+      - delay: !lambda |-
+          int sleep_timer_mins = (id(current_media_type).current_option() == "audiobook")
+            ? id(preference_sleep_timer_audiobook_mins).state
+            : id(preference_sleep_timer_music_mins).state;
+          ESP_LOGI("actions_media", "Sleep timer [re-]starting: %d minutes.", sleep_timer_mins);
+          return (uint32_t) (sleep_timer_mins * (float) ${sleep_timer_minute_ms});
+      - lambda: |-
+          ESP_LOGI("actions_media", "Sleep timer expired. Pausing playback.");
+          id(set_media_pause)->execute();
+
+  - id: handle_media_sleep_timer_maybe_restart
+    then:
+      - lambda: |-
+          const bool is_media_audiobook = id(current_media_type).current_option() == "audiobook";
+          bool start_sleep_timer = id(is_media_playing)
+            && (
+              (is_media_audiobook && id(preference_sleep_timer_audiobook_mins).state > 0)
+              || (!is_media_audiobook && id(preference_sleep_timer_music_mins).state > 0)
+            );
+          if (start_sleep_timer) {
+            id(media_sleep_timer)->execute();
+          } else if (id(media_sleep_timer).is_running()) {
+            ESP_LOGI("actions_media", "Sleep timer cancelled.");
+            id(media_sleep_timer)->stop();
+          }
+
+  - id: handle_media_content_id_change
+    parameters:
+      content_id: std::string
+    then:
+      - lambda: |-
+          ESP_LOGD("actions_media", "Media Content Id: %s", content_id.c_str());
+          const std::string prev_media_type = id(current_media_type).current_option();
+          const bool was_audiobook = prev_media_type == "audiobook";
+
+          // Examples:
+          //   library://track/1234
+          //   foo-aBcDeF12://audiobook/1234
+          constexpr std::string_view delim = "://";
+          size_t start_pos = content_id.find(delim);
+          std::string_view new_media_type;
+          if (start_pos == std::string::npos) {
+            new_media_type = "none";
+          } else {
+            start_pos += delim.length();
+            size_t end_pos = content_id.find("/", start_pos);
+            std::string_view component;
+            if (end_pos == std::string::npos) {
+              component = content_id.substr(start_pos);
+            } else {
+              component = content_id.substr(start_pos, end_pos - start_pos);
+            }
+            if (component == "track" || component == "radio"
+                || component == "album" || component == "artist"
+                || component == "playlist" || component == "collection") {
+              new_media_type = "music";
+            } else if (component == "audiobook") {
+              new_media_type = "audiobook";
+            } else if (component.find("podcast") != std::string::npos) {
+              new_media_type = "podcast";
+            } else {
+              new_media_type = "other";
+            }
+          }
+          if (new_media_type != prev_media_type) {
+            id(current_media_type).make_call().with_option(
+                new_media_type.data(), new_media_type.size()).perform();
+
+            // For non-sendspin, clear stale media labels. Home Assistant
+            // should re-populate them, as they will have changed, and should
+            // be triggered following this media_content_id execution. For
+            // sendspin, they are reliably sent, and not in lock-step with the
+            // HA media_content_id, so skip it.
+            constexpr std::string_view enable_str = "${enable_sendspin}";
+            if constexpr (enable_str == "false" || enable_str == "False"
+                          || enable_str == "0") {
+              id(handle_reset_media_metadata)->execute();
+            }
+
+            // Content type changed, reset timer.
+            id(handle_media_sleep_timer_maybe_restart)->execute();
+          }
+
+
   - id: handle_reset_media_metadata
     then:
       - script.execute:
@@ -264,7 +398,10 @@ script:
             - overlay_track_name_label
             - controls_track_name_label
             - time_track_name_label
-          text: !lambda 'return track_name.empty() ? "Unknown Track" : track_name;'
+          text: !lambda |-
+            return track_name.substr(0, 80);
+          anim_duration: !lambda |-
+            return std::max<int>(8000, track_name.substr(0, 80).length() * 200);
 
   - id: handle_media_artist_changed
     parameters:
@@ -277,7 +414,10 @@ script:
             - overlay_track_artist_label
             - controls_track_artist_label
             - time_track_artist_label
-          text: !lambda 'return artist_name.empty() ? "Unknown Artist" : artist_name;'
+          text: !lambda |-
+            return artist_name.substr(0, 80);
+          anim_duration: !lambda |-
+            return std::max<int>(8000, artist_name.substr(0, 80).length() * 200);
 
   - id: handle_media_album_changed
     parameters:
@@ -290,7 +430,10 @@ script:
             - overlay_track_album_label
             - controls_track_album_label
             - time_track_album_label
-          text: !lambda 'return album_name.empty() ? "Unknown Album" : album_name;'
+          text: !lambda |-
+            return album_name.substr(0, 80);
+          anim_duration: !lambda |-
+            return std::max<int>(8000, album_name.substr(0, 80).length() * 200);
 
   - id: handle_playlist_shuffle
     parameters:

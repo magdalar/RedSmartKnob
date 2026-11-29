@@ -1,0 +1,153 @@
+# Host tests
+
+These tests run the real RedSmartKnob firmware with no hardware. ESPHome
+builds [`host/controls.yaml`](host/controls.yaml) for its `host` platform: the
+same `RedSmartKnob/main.yaml` app as the devices, compiled as a Linux program,
+with an SDL window as the 360x360 display and the mouse as the touchscreen.
+Wi-Fi is switched off (`enable_wifi: false`) because `host` has none.
+
+For each test, the `device` fixture in [`conftest.py`](conftest.py) starts:
+
+- **Xvfb**, a virtual X server the size of the screen, which the firmware draws
+  into. Taps and swipes are sent to it as XTEST mouse events, and screenshots
+  are read back from it.
+- **the firmware**, with its saved settings in a fresh temp dir
+  (`ESPHOME_PREFDIR`).
+- **a fake Home Assistant**: an `aioesphomeapi` client that connects to the
+  firmware's API, serves the entity states the firmware subscribes to
+  (`Device.set_ha_state`), records the HA actions it calls (`Device.actions`),
+  and reads and controls its entities (`Device.state_of`, `Device.entities`,
+  `Device.press_button`).
+
+The fake HA can also hold entities that react to the actions the firmware
+calls, from [`fake_ha.py`](fake_ha.py): `FakeMediaPlayer` (a Music Assistant
+player with a queue of tracks), `FakeLight`, and `FakeFan` (with 3 speeds by
+default, or any `speed_count`; requests snap to a speed as in HA). Add one with
+`device.add_ha_entity(...)`; when the firmware calls an action on it (say
+`media_player.media_play_pause`), it updates its state the way HA would and the
+new state is pushed to the firmware. To change one "remotely", as another app
+would, change it and call `device.publish(entity)`. They last across reboots,
+like HA's states.
+
+The device can reboot within a test. On `host`, a restart (the Restart button,
+or the reboot after a settings change) ends the process with exit code 0;
+`Device.wait_for_restart()` waits for that and boots the firmware again,
+keeping its saved settings and HA's entity states, as on a real device.
+`Device.power_cycle()` stops it without warning and boots it again. The fake HA can
+also come and go while the firmware keeps running: `Device.disconnect_ha()`
+and `Device.connect_ha()`, as when HA restarts; mark a test
+`@pytest.mark.no_ha` to boot the device with HA absent. Each boot
+gets a fresh API connection, so `subscriptions`, `actions` and entity states
+start empty; `Device.boots` counts boots.
+
+`host/controls.yaml` shortens two waits so tests don't sit through them: the
+reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s
+on the devices), and a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`).
+The screen and idle timeouts are left as on the devices; set them low in a test
+that needs them.
+
+`host/controls.yaml` also defines API actions for tests: `test_knob_left` and
+`test_knob_right` (`device.call("test_knob_left")`) run the scripts the rotary
+encoder runs.
+
+Any test fails if the firmware exits unexpectedly or logs an error (`[E]`).
+
+For album art, the `image_server` fixture ([`image_server.py`](image_server.py))
+serves JPEGs on 127.0.0.1, standing in for HA's media proxy:
+`image_server.url("red")` is a red cover with a lighter square in the middle
+(any name works; `rrggbb` picks the colour), made on request, and
+`image_server.requests` lists what the knob fetched. Give it to a track as
+`Track(..., picture=image_server.url("red"))`. The knob shows the cover on the
+media page.
+
+## Running
+
+Needs a C++ compiler, SDL2 headers and Xvfb (`apt install build-essential
+libsdl2-dev xvfb`), uv, and a venv with `requirements.txt`. From the repo root:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
+scripts/test.sh                      # validate configs, build host firmware, run tests
+scripts/test.sh -- -k restart -x     # arguments after -- go to pytest
+.venv/bin/python -m pytest tests     # tests only, with the firmware already built
+```
+
+The first host build takes ~3 minutes. Firmware logs from the last run, every
+boot of a test in one file, are in `tests/output/<test>.log`.
+
+## Screenshots
+
+`check_screen("name")` compares the screen with `golden/name.png`. A pixel
+counts as changed when a channel differs by more than 24, and the check fails
+when more than 0.2% of pixels changed. On failure it writes
+`output/name.actual.png` and `output/name.diff.png` (golden dimmed, changes in
+red). Pass `masks=` boxes for regions that change on their own, like the time
+page's clock (`CLOCK` in `test_smoke.py`).
+
+When a change to the UI is intended, regenerate and review the images before
+committing them:
+
+```bash
+scripts/test.sh -- --update-golden
+```
+
+A test whose golden image doesn't exist yet writes it and fails, so a new image
+is always looked at once.
+
+`golden/entities.json` works the same way for the device's own entities as HA
+sees them (type, name, category, icon, unit, options, ranges), so renaming or
+removing one, which would break users' dashboards and automations, shows up in
+review. It covers the app layer only: hardware entities a device adds (battery,
+speaker switch, knob) aren't on the host build.
+
+## Contrast
+
+[`contrast.py`](contrast.py) estimates how readable a label is:
+`text_contrast(screenshot, box)` returns the WCAG contrast ratio between the
+text and its background inside `box`, which should fit the label snugly
+(text must be a fair share of its pixels). Compare it with `AA_NORMAL` (4.5)
+or `AA_LARGE` (3.0, for text about 18pt or 14pt bold and up).
+
+## Writing tests
+
+Put tests for one area in their own `test_<area>.py`.
+
+```python
+async def test_something(device: Device, check_screen) -> None:
+    player = device.add_ha_entity(FakeMediaPlayer(playing=True))  # HA has a player
+    await device.settle(1)                                   # let boot finish
+    await device.tap(180, 180)                               # touch the screen
+    await device.tap(180, 198)
+    call = await device.wait_for_action("media_player.media_play_pause")
+    assert player.state == "paused"                          # HA applied it
+    player.handle("media_player.media_next_track", {})       # another remote skips
+    device.publish(player)
+    check_screen("my_screen")
+```
+
+Things worth knowing:
+
+- HA sends one state change to the device as separate (entity, attribute)
+  updates, in the order the device subscribed. `set_ha_state` does the same.
+  The order matters: a new `media_content_id` clears the track metadata.
+- HA formats attributes before sending them: booleans as `on`/`off`, lists as
+  `(255, 0, 0)`, and an attribute that's missing isn't sent. `set_ha_state`
+  does the same (`fake_ha.ha_format`).
+- `navigate_left` moves forward through the pages (time, media, playlists, and
+  light/fan when enabled); `navigate_right` moves back.
+- Swipes need continuous motion and must start clear of arcs and sliders,
+  which take the drag instead (the media page's volume arc runs along its left
+  edge). The SDL touchscreen polls every 16ms, like the devices' interrupt-driven
+  CST816; at ESPHome's default of 50ms, LVGL never sees a swipe.
+- Saved text settings longer than 254 bytes are lost on `host`: its preferences
+  file stores each entry's length in one byte (ESPHome 2026.11.1), and a
+  template text with the default `max_length: 255` needs 256, so
+  `host/controls.yaml` shortens the entity settings that tests change. Add any
+  other text setting a test needs to survive a restart there. The devices
+  aren't affected.
+
+## TODO
+
+- Find a test harness for sendspin mode. ESPHome's sendspin components are
+  ESP32-only, so only controls mode runs here; `scripts/test.sh --devices`
+  still compiles sendspin mode for each device.

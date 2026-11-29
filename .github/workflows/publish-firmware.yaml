@@ -1,22 +1,17 @@
 name: Build and Publish Firmware
 
 on:
-  ## On push:
-  push:
-    branches:
-      - main
-  ## On Release:
-  #release:
-  #  types: [published]
-  ## Nightly
-  #schedule:
-  #  - cron: '0 0 * * *'
+  # Once a day, building only if the firmware changed since the last
+  # successful run (see check-changes). Run it by hand to build right away.
+  schedule:
+    - cron: '23 10 * * *'  # 10:23 UTC
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read  # check-changes looks up the last successful run
 
 concurrency:
   group: pages
@@ -26,24 +21,42 @@ jobs:
   check-changes:
     runs-on: ubuntu-latest
     outputs:
-      should_run: ${{ steps.filter.outputs.should_run }}
+      should_run: ${{ steps.check.outputs.should_run }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v4
-        id: filter
         with:
-          filters: |
-            should_run:
-              - 'scripts/**'
-              - 'RedSmartKnob/**/!(*.md)'
-              - 'devices/**/!(*.md)'
+          fetch-depth: 0
+
+      # Compare with the commit the last successful run built (or skipped,
+      # having found nothing new), so a missed or failed day is caught up.
+      - name: Check for firmware changes since the last successful run
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          last="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow publish-firmware.yaml \
+            --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""')"
+          # The workflow pins the ESPHome version, so it counts too.
+          paths=(scripts RedSmartKnob devices .github/workflows/publish-firmware.yaml ':(exclude)*.md')
+          if [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
+            echo "No earlier successful run to compare with; building."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$last" HEAD -- "${paths[@]}"; then
+            echo "No firmware changes since $last."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Firmware changed since $last:"
+            git diff --stat "$last" HEAD -- "${paths[@]}"
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
 
   build:
     needs: check-changes
     # Run if changes are detected OR if triggered manually via workflow_dispatch
     if: ${{ needs.check-changes.outputs.should_run == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
-    environment:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -64,7 +77,7 @@ jobs:
       # Installing ESPHome locally stops ewt-gen from falling back to Docker,
       # which significantly speeds up the build process.
       - name: Install ESPHome
-        run: uv tool install esphome==2026.7.0
+        run: uv tool install esphome==2026.11.1
 
       - name: Compute firmware version
         id: version

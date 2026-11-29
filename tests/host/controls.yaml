@@ -1,0 +1,134 @@
+# Virtual device: the RedSmartKnob app on ESPHome's `host` platform, with an
+# SDL window standing in for the 360x360 round display. No hardware needed.
+substitutions:
+  name: "knob-host"
+  friendly_name: "KnobHost"
+  comment: "Host build of the RedSmartKnob UI, for regression tests"
+  enable_sendspin: false
+  enable_wifi: false
+  # Shorter waits, so tests don't sit through them (defaults in main.yaml).
+  reboot_request_delay: 3s
+  sleep_timer_minute_ms: "1000"
+  repo_base_uri: "../../RedSmartKnob"
+
+  dev_has_battery: "false"
+  screenwidth: 360
+  screenheight: 360
+  microphone_id: no_microphone_configured
+  output_speaker_id: no_speaker_configured
+  sample_rate_speaker: 16000
+  task_stack_in_psram: false
+
+esphome:
+  name: "${name}"
+
+host:
+
+logger:
+  level: DEBUG
+
+display:
+  - platform: sdl
+    id: main_display
+    dimensions:
+      width: 360
+      height: 360
+
+touchscreen:
+  - platform: sdl
+    id: my_touchscreen
+    display: main_display
+    # The devices' CST816 is interrupt-driven. At the default 50ms poll, some
+    # LVGL reads see no movement, which resets its gesture tracking, so swipes
+    # never register.
+    update_interval: 16ms
+    # As on the devices (devices/*/device/display.yaml).
+    on_touch:
+      then:
+        - logger.log:
+            format: "Touch at (%d, %d)"
+            args: [touch.x, touch.y]
+        - binary_sensor.template.publish:
+            id: touch_input
+            state: ON
+        - script.execute: reset_idle_timer
+    on_release:
+      then:
+        - binary_sensor.template.publish:
+            id: touch_input
+            state: OFF
+
+binary_sensor:
+  - platform: template
+    id: touch_input
+
+output:
+  - platform: template
+    id: backlight_out
+    type: float
+    write_action: []
+
+light:
+  - platform: monochromatic
+    id: back_light
+    output: backlight_out
+    name: "Display Backlight"
+    restore_mode: ALWAYS_ON
+
+lvgl:
+  displays:
+    - main_display
+  touchscreens:
+    - my_touchscreen
+
+packages:
+  app_main: !include ../../RedSmartKnob/main.yaml
+
+
+# Test hooks, called by tests over the native API. The knob actions run the
+# same scripts as the rotary encoder (devices/*/device/rotary_knob.yaml).
+api:
+  actions:
+    - action: test_knob_left
+      then:
+        - script.execute: navigate_left
+    - action: test_knob_right
+      then:
+        - script.execute: navigate_right
+
+# The host platform's preferences file stores each entry's length in one byte,
+# so a text with the default max_length (255, a 256-byte entry) is never saved
+# (ESPHome 2026.11.1). Shorten every saved text setting here; devices aren't affected.
+text:
+  - id: !extend preference_media_player_entity
+    max_length: 100
+  - id: !extend preference_weather_entity
+    max_length: 100
+  - id: !extend preference_indoor_temp_entity
+    max_length: 100
+  - id: !extend target_light_entity
+    max_length: 100
+  - id: !extend target_fan_entity
+    max_length: 100
+  - id: !extend target_light_name
+    max_length: 100
+  - id: !extend target_fan_name
+    max_length: 100
+  - id: !extend setting_date_format
+    max_length: 100
+  - id: !extend setting_time_format
+    max_length: 100
+  - id: !extend setting_homeassistant_uri
+    max_length: 100
+  - id: !extend setting_playlist_1
+    max_length: 100
+  - id: !extend setting_playlist_1_name
+    max_length: 100
+  - id: !extend setting_playlist_2
+    max_length: 100
+  - id: !extend setting_playlist_2_name
+    max_length: 100
+  - id: !extend setting_playlist_3
+    max_length: 100
+  - id: !extend setting_playlist_3_name
+    max_length: 100

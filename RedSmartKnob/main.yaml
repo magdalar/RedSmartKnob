@@ -1,5 +1,13 @@
 substitutions:
   enable_sendspin: false
+  # Only the host (Linux) test build turns this off: it has no Wi-Fi.
+  enable_wifi: true
+
+  # How long the knob waits after an entity setting changes before it reboots,
+  # and how long a sleep-timer "minute" lasts. Only the host test build
+  # (tests/host/controls.yaml) shortens these.
+  reboot_request_delay: 60s
+  sleep_timer_minute_ms: "60000"
 
   # Your weather entity in Home Assistant. You can configure it via HA.
   weather: weather.not_set_yet
@@ -19,7 +27,7 @@ substitutions:
 
 packages:
   app_esphome: !include esphome.yaml
-  app_wifi: !include wifi.yaml
+  app_wifi: !include ${ "wifi.yaml" if enable_wifi else "disabled.yaml" }
   # Logic for startup / boot time.
   app_startup: !include startup.yaml
 
