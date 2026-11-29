@@ -78,11 +78,11 @@ Follow the Flash links to install.
 ### Tools
 
   - [uv](https://docs.astral.sh/uv/) (provides `uvx`, used to install ESPHome and run `ewt-gen`)
-  - ESPHome, at the version CI pins in
-    [`.github/workflows/publish-firmware.yaml`](.github/workflows/publish-firmware.yaml)
-    (currently `2026.11.1`; the configs require at least the `min_version` in
-    [`RedSmartKnob/esphome.yaml`](RedSmartKnob/esphome.yaml)):
-    `uv tool install esphome==2026.11.1`
+  - ESPHome, at the version pinned in [`.esphome-version`](.esphome-version),
+    which CI and `scripts/` use (the configs require at least the `min_version`
+    in [`RedSmartKnob/esphome.yaml`](RedSmartKnob/esphome.yaml)).
+    `scripts/esphome.sh` runs it through `uvx`; to install it instead:
+    `uv tool install "esphome==$(cat .esphome-version)"`
   - `git` and GNU `patch` (the Opus codec pulled in by sendspin patches its
     sources at build time and fails with "'patch' command not found" without it)
   - `esptool` (bundled with ESPHome) and USB access to the device, for flashing
@@ -92,8 +92,8 @@ Follow the Flash links to install.
 
 ESPHome downloads the ESP-IDF toolchain on first build (about 2 GB in
 `~/.cache/esphome`). A cold build takes several minutes; later builds are
-incremental. [`scripts/esphome.sh`](scripts/esphome.sh) runs the ESPHome version CI
-pins and keeps builds (about 1 GB per device config) in
+incremental. [`scripts/esphome.sh`](scripts/esphome.sh) runs the ESPHome version in
+`.esphome-version` and keeps builds (about 1 GB per device config) in
 `~/.cache/red-smart-knob/esphome/<version>/`, shared by every checkout and
 worktree; plain `esphome` puts them in each config's `.esphome/` instead.
 Running the pinned version removes the caches of older versions
@@ -159,7 +159,7 @@ hand from the repository's Actions tab on GitHub ("Run workflow"). To reproduce 
 
 To move to a new ESPHome release, run
 `ESPHOME_VERSION=<new> scripts/test.sh --devices`, then change the version in
-the workflow and commit with a message like `Update to esphome 2026.11.1`.
+`.esphome-version` and commit with a message like `Update to esphome 2026.11.1`.
 
 ## Known issues
 

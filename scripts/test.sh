@@ -6,7 +6,7 @@
 #   scripts/test.sh -- -k swipe --update-golden    extra arguments go to pytest
 #   scripts/test.sh -- tests/test_volume.py        just those tests
 #
-# ESPHOME_VERSION picks the ESPHome release (default: the one CI pins), so a
+# ESPHOME_VERSION picks the ESPHome release (default: .esphome-version), so a
 # new release can be tried with e.g. `ESPHOME_VERSION=2026.12.0 scripts/test.sh`.
 # PYTHON is the interpreter that has tests/requirements.txt (default: .venv).
 # TEST_WORKERS is how many tests run at once (default: twice the CPU cores, as
@@ -27,8 +27,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-workflow=.github/workflows/publish-firmware.yaml
-ESPHOME_VERSION="${ESPHOME_VERSION:-$(sed -n 's/.*esphome==\([0-9.]*\).*/\1/p' "$workflow")}"
+ESPHOME_VERSION="${ESPHOME_VERSION:-$(tr -d '[:space:]' < .esphome-version)}"
 PYTHON="${PYTHON:-.venv/bin/python}"
 TEST_WORKERS="${TEST_WORKERS:-$(( $(nproc) * 2 ))}"
 export ESPHOME_VERSION
