@@ -1,0 +1,75 @@
+"""Losing and regaining the Home Assistant connection."""
+
+from __future__ import annotations
+
+import pytest
+from PIL import Image, ImageChops
+
+from conftest import Device, wait_for
+from fake_ha import FakeMediaPlayer
+
+pytestmark = pytest.mark.asyncio
+
+STATUS_ICON = (168, 338, 192, 357)  # bottom centre: wifi when HA is connected
+
+
+def status_icon(device: Device) -> Image.Image:
+    return device.x.screenshot().crop(STATUS_ICON)
+
+
+def same(a: Image.Image, b: Image.Image) -> bool:
+    return ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0) \
+        .histogram()[255] == 0
+
+
+async def wait_for_log(device: Device, text: str, timeout: float = 5) -> None:
+    await wait_for(lambda: text in device.log(), timeout, f"log line {text!r}")
+
+
+async def test_ha_disconnect_and_reconnect(device: Device) -> None:
+    player = device.add_ha_entity(FakeMediaPlayer(playing=True))
+    await device.wait_for_action("homeassistant.update_entity")
+    await device.settle(1)
+    connected_icon = status_icon(device)
+
+    await device.disconnect_ha()
+    await wait_for_log(device, "Home Assistant disconnected.")
+    await device.settle(0.5)
+    assert not same(status_icon(device), connected_icon), "the status icon didn't change"
+
+    # The UI still works offline, and the controls don't try to reach HA.
+    await device.tap(180, 180)
+    await device.settle(0.5)
+    await device.tap(180, 198)  # play/pause in the controls popup
+    await device.settle(0.5)
+    assert "set_media_play_pause triggered." in device.log()
+    assert "'media_player.media_play_pause' dropped" not in device.log()  # not even tried
+    assert player.state == "playing"
+
+    # Meanwhile another remote skips a track. HA has the new state; nothing
+    # reaches the knob until it's connected again.
+    player.handle("media_player.media_next_track", {})
+    device.publish(player)
+
+    await device.connect_ha()
+    await wait_for_log(device, "Home Assistant connected.")
+    call = await device.wait_for_action("homeassistant.update_entity")
+    assert call.data["entity_id"] == player.entity_id
+    await wait_for_log(device, "Music track: Track 2")  # caught up with HA
+    await device.settle(1)
+    assert same(status_icon(device), connected_icon)
+
+
+@pytest.mark.no_ha
+async def test_boots_without_ha(device: Device) -> None:
+    await device.settle(3)
+    assert device.proc.poll() is None
+    assert "Home Assistant connected." not in device.log()
+    offline_icon = status_icon(device)
+
+    device.add_ha_entity(FakeMediaPlayer(playing=True))
+    await device.connect_ha()
+    await device.wait_for_action("homeassistant.update_entity")
+    await wait_for_log(device, "Music track: Track 1")
+    await device.settle(1)
+    assert not same(status_icon(device), offline_icon)
