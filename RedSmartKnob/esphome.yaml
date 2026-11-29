@@ -68,7 +68,7 @@ script:
   - id: slow_trigger_reboot_sequence
     mode: restart
     then:
-      - logger.log: "Reboot requested. Waiting a minute for further updates..."
+      - logger.log: "Reboot requested. Waiting ${reboot_request_delay} for further updates..."
       - lvgl.label.update:
           id: top_reboot_label
           hidden: false
@@ -78,7 +78,7 @@ script:
       - delay: 100ms
       - lambda: |-
           global_preferences->sync();
-      - delay: 60s
+      - delay: ${reboot_request_delay}
       - script.execute: trigger_reboot_sequence
 
 # vim: set tabstop=2 shiftwidth=2 expandtab:
