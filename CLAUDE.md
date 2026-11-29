@@ -17,8 +17,9 @@ media knobs. README.md covers what it does, the tools, and how to build.
   `device/*.yaml` is the hardware (display, audio, knob, ...), pulled together by
   `device/packages.yaml`. The top-level `<name>.{sendspin,controls}.yaml` are the
   published configs; `<name>.*.dev.yaml` are for local builds.
-- `scripts/`: CI helpers. `.github/workflows/publish-firmware.yaml` builds and
-  publishes the web installer to GitHub Pages.
+- `scripts/`: CI helpers. `.github/workflows/publish-firmware.yaml` runs
+  `scripts/test.sh`, then builds and publishes the web installer to GitHub
+  Pages; a failed run opens a GitHub issue.
 
 ## Building and checking changes
 
