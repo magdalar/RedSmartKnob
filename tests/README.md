@@ -109,9 +109,9 @@ A test whose golden image doesn't exist yet writes it and fails, so a new image
 is always looked at once.
 
 `golden/entities.json` works the same way for the device's own entities as HA
-sees them (type, name, category, icon, unit, options, ranges), so renaming or
-removing one, which would break users' dashboards and automations, shows up in
-review. It covers the app layer only: hardware entities a device adds (battery,
+sees them (type, name, category, icon, unit, options, ranges), so adding,
+renaming or removing one shows up in review: update the snapshot and say so in
+the PR (see CLAUDE.md). It covers the app layer only: hardware entities a device adds (battery,
 speaker switch, knob) aren't on the host build.
 
 ## Contrast
