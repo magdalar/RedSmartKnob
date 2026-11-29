@@ -17,6 +17,7 @@ import re
 import socket
 import subprocess
 import time
+import zlib
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
@@ -35,7 +36,16 @@ TESTS_DIR = Path(__file__).parent
 GOLDEN_DIR = TESTS_DIR / "golden"
 OUTPUT_DIR = TESTS_DIR / "output"
 SCREEN = (360, 360)
-API_PORT = 6053
+
+
+def checkout_api_port(root: Path = TESTS_DIR.parent) -> int:
+    """This checkout's API port for the host firmware: stable, and different per
+    checkout, so test runs in different worktrees don't collide. scripts/test.sh
+    builds the firmware with the same port."""
+    return 20000 + zlib.crc32(str(root.resolve()).encode()) % 10000
+
+
+API_PORT = int(os.environ.get("KNOB_API_PORT", checkout_api_port()))
 
 # A pixel counts as changed when any channel differs by more than this, and a
 # screenshot fails when more than this fraction of unmasked pixels changed.
@@ -234,22 +244,27 @@ class Device:
     # -- Home Assistant side
 
     def set_ha_state(self, entity_id: str, state: str, **attributes: object) -> None:
-        """Set an entity's state and attributes, as HA would, and push any the device follows.
+        """Set an entity's state and attributes, as HA would, and push what the device follows.
 
-        Attribute values are sent the way HA's ESPHome integration formats them
-        (`fake_ha.ha_format`); a None attribute is removed and not sent.
+        Like HA's ESPHome integration, a subscription is only sent an update when
+        something it cares about changed: the state, for a state subscription; for
+        an attribute subscription, the state or that attribute. Attribute values
+        are formatted as HA formats them (`fake_ha.ha_format`); a None attribute
+        is removed and not sent.
         """
+        state_changed = self.ha_states.get((entity_id, None)) != state
         self.ha_states[(entity_id, None)] = state
-        changed = {(entity_id, None)}
+        changed = {(entity_id, None)} if state_changed else set()
         for name, value in attributes.items():
             key = (entity_id, name)
             if (text := ha_format(value)) is None:
                 self.ha_states.pop(key, None)
-            else:
-                self.ha_states[key] = text
+                continue
+            if state_changed or self.ha_states.get(key) != text:
                 changed.add(key)
-        # HA's ESPHome integration tracks each (entity, attribute) subscription
-        # separately, so one state change reaches the device in subscription order.
+            self.ha_states[key] = text
+        # Each (entity, attribute) subscription is tracked separately, so one
+        # state change reaches the device in subscription order.
         if self.client is None:
             return
         for key in self.subscriptions:
@@ -361,7 +376,8 @@ async def device(firmware: Path, xserver: XServer, tmp_path: Path,
                  request: pytest.FixtureRequest) -> AsyncIterator[Device]:
     """A booted device; fails the test if the firmware died or logged an error."""
     OUTPUT_DIR.mkdir(exist_ok=True)
-    log_path = OUTPUT_DIR / f"{request.node.name}.log"
+    # Test ids can hold "/" (parameters like "library://track/1").
+    log_path = OUTPUT_DIR / (re.sub(r"[^\w.\-\[\]=]+", "_", request.node.name) + ".log")
     log_path.unlink(missing_ok=True)
     dev = Device(firmware, xserver, tmp_path / "prefs", log_path)
     try:
