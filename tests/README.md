@@ -72,6 +72,12 @@ scripts/test.sh -- -k restart -x     # arguments after -- go to pytest
 .venv/bin/python -m pytest tests     # tests only, with the firmware already built
 ```
 
+Each checkout builds the host firmware with its own API port (20000 plus a
+hash of its path; `KNOB_API_PORT` overrides it), so test runs in different
+worktrees don't collide. Run the tests through `scripts/test.sh`, or set
+`KNOB_API_PORT` to match the build if you run pytest yourself against a build
+made some other way.
+
 The first host build takes ~3 minutes. Firmware logs from the last run, every
 boot of a test in one file, are in `tests/output/<test>.log`.
 

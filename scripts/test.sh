@@ -4,6 +4,7 @@
 #   scripts/test.sh            validate every config, build the host firmware, run the UI tests
 #   scripts/test.sh --devices  also compile every device's dev configs (slow)
 #   scripts/test.sh -- -k swipe --update-golden    extra arguments go to pytest
+#   scripts/test.sh -- tests/test_volume.py        just those tests
 #
 # ESPHOME_VERSION picks the ESPHome release (default: the one CI pins), so a
 # new release can be tried with e.g. `ESPHOME_VERSION=2026.12.0 scripts/test.sh`.
@@ -18,7 +19,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --devices) devices=1 ;;
     --) shift; break ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (pytest arguments go after --)" >&2; exit 2 ;;
   esac
   shift
@@ -28,6 +29,10 @@ workflow=.github/workflows/publish-firmware.yaml
 ESPHOME_VERSION="${ESPHOME_VERSION:-$(sed -n 's/.*esphome==\([0-9.]*\).*/\1/p' "$workflow")}"
 PYTHON="${PYTHON:-.venv/bin/python}"
 esphome() { uvx --quiet --from "esphome==$ESPHOME_VERSION" esphome "$@"; }
+# The host firmware's API port: one per checkout, so runs in different
+# worktrees don't collide. tests/conftest.py works out the same number.
+KNOB_API_PORT="${KNOB_API_PORT:-$(python3 -c 'import sys, zlib, os; print(20000 + zlib.crc32(os.path.realpath(sys.argv[1]).encode()) % 10000)' "$PWD")}"
+export KNOB_API_PORT
 
 missing=()
 command -v uvx >/dev/null || missing+=(uv)
@@ -68,7 +73,7 @@ run() {  # run <label> <dir> <args...>
 
 echo "== config"
 for config in devices/*/*.dev.yaml tests/host/*.yaml; do
-  run "config $config" "$(dirname "$config")" config "$(basename "$config")"
+  run "config $config" "$(dirname "$config")" -s api_port "$KNOB_API_PORT" config "$(basename "$config")"
 done
 
 if [ "$devices" -eq 1 ]; then
@@ -79,11 +84,16 @@ if [ "$devices" -eq 1 ]; then
 fi
 
 echo "== compile host"
-run "compile tests/host/controls.yaml" tests/host compile controls.yaml
+run "compile tests/host/controls.yaml" tests/host -s api_port "$KNOB_API_PORT" compile controls.yaml
 
 if [ ${#failed[@]} -eq 0 ]; then
   echo "== UI tests"
-  "$PYTHON" -m pytest tests "$@" || failed+=("UI tests")
+  # The whole suite, unless the arguments name tests to run.
+  targets=(tests)
+  for arg in "$@"; do
+    case "$arg" in tests/*|tests) targets=() ;; esac
+  done
+  "$PYTHON" -m pytest "${targets[@]}" "$@" || failed+=("UI tests")
 fi
 
 if [ ${#failed[@]} -gt 0 ]; then

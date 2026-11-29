@@ -17,6 +17,7 @@ import re
 import socket
 import subprocess
 import time
+import zlib
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
@@ -35,7 +36,15 @@ TESTS_DIR = Path(__file__).parent
 GOLDEN_DIR = TESTS_DIR / "golden"
 OUTPUT_DIR = TESTS_DIR / "output"
 SCREEN = (360, 360)
-API_PORT = 6053
+
+def checkout_api_port(root: Path = TESTS_DIR.parent) -> int:
+    """This checkout's API port for the host firmware: stable, and different per
+    checkout, so test runs in different worktrees don't collide. scripts/test.sh
+    builds the firmware with the same port."""
+    return 20000 + zlib.crc32(str(root.resolve()).encode()) % 10000
+
+
+API_PORT = int(os.environ.get("KNOB_API_PORT", checkout_api_port()))
 
 # A pixel counts as changed when any channel differs by more than this, and a
 # screenshot fails when more than this fraction of unmasked pixels changed.
