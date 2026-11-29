@@ -9,7 +9,7 @@ from conftest import Device
 PLAYER = "media_player.not_set_yet"  # the default `mediaplayer` substitution
 
 # The time page shows the wall clock; ignore the date and digits.
-CLOCK = ((60, 25, 300, 130),)
+CLOCK = ((30, 20, 330, 135),)
 
 pytestmark = pytest.mark.asyncio
 
