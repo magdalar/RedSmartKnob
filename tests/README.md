@@ -170,3 +170,8 @@ Things worth knowing:
 - Find a test harness for sendspin mode. ESPHome's sendspin components are
   ESP32-only, so only controls mode runs here; `scripts/test.sh --devices`
   still compiles sendspin mode for each device.
+- Run the tests in Gitea too, on pull requests and branch pushes, so a failure
+  shows before merging (GitHub only runs them daily on `main`): a
+  `.gitea/workflows/` job with the same steps as the workflow's `test` job,
+  made a required check on `main`. Needs an `act_runner` and Actions enabled
+  for the repo.
