@@ -162,6 +162,16 @@ Things worth knowing:
   which take the drag instead (the media page's progress arc runs along its left
   edge). The SDL touchscreen polls every 16ms, like the devices' interrupt-driven
   CST816; at ESPHome's default of 50ms, LVGL never sees a swipe.
+- The touchscreen only sees the pointer as it is when the firmware's main loop
+  polls it, and under load one LVGL redraw can stall that loop for most of a
+  second: a whole swipe could pass unseen, or a tap read as a long press. So
+  `device.press()`, `device.release()`, `tap()` and `swipe()` wait for the
+  firmware's log to show each touch and release (`Touch at`, `Touch released`;
+  the release line is host-only), and hold still at each end until the loop has
+  caught up (`device.caught_up()`, an API round trip). The host build sets
+  LVGL's `long_press_time` to 10s; the app has no long-press actions. Wait for
+  a state (`wait_for_state`, `knob_to_page()`) rather than a fixed time where
+  the firmware reports one.
 - Saved text settings longer than 254 bytes are lost on `host`: its preferences
   file stores each entry's length in one byte (ESPHome 2026.11.1), and a
   template text with the default `max_length: 255` needs 256, so

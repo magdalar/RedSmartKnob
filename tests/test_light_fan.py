@@ -40,12 +40,12 @@ def fan_arc_point(value: float) -> tuple[int, int]:
 async def drag_arc(device: Device, side: str, start: float, end: float,
                    steps: int = 40) -> None:
     """Press an arc's knob at `start` and drag it along the arc to `end`."""
-    device.x.press(*arc_point(side, start))
+    await device.press(*arc_point(side, start))
+    await device.caught_up()
     for i in range(1, steps + 1):
         await device.settle(0.01)
         device.x.move(*arc_point(side, start + (end - start) * i / steps))
-    await device.settle(0.1)
-    device.x.release()
+    await device.release()
 
 
 async def drag_fan_arc(device: Device, start: float, end: float, steps: int = 40) -> None:

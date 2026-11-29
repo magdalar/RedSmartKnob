@@ -23,13 +23,7 @@ async def enable_light_fan_page(device: Device) -> None:
 
 
 async def go_to(device: Device, page: str) -> None:
-    """Turn the knob forward until `page` is shown."""
-    for _ in range(5):
-        if device.state_of("current_page") == page:
-            break
-        await device.call("test_knob_left")
-        await device.settle(0.6)
-    await device.wait_for_state("current_page", page)
+    await device.knob_to_page(page)
 
 
 async def test_knob_cycles_through_pages(device: Device) -> None:
