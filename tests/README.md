@@ -87,6 +87,14 @@ scripts/test.sh -- --update-golden
 A test whose golden image doesn't exist yet writes it and fails, so a new image
 is always looked at once.
 
+## Contrast
+
+[`contrast.py`](contrast.py) estimates how readable a label is:
+`text_contrast(screenshot, box)` returns the WCAG contrast ratio between the
+text and its background inside `box`, which should fit the label snugly
+(text must be a fair share of its pixels). Compare it with `AA_NORMAL` (4.5)
+or `AA_LARGE` (3.0, for text about 18pt or 14pt bold and up).
+
 ## Writing tests
 
 Put tests for one area in their own `test_<area>.py`.
