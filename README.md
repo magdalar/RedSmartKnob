@@ -136,8 +136,12 @@ ESPHOME_VERSION=2026.12.0 scripts/test.sh --devices  # try a new ESPHome release
 
 Once a day (10:23 UTC), the GitHub workflow checks whether `scripts/`,
 `RedSmartKnob/`, `devices/` or the workflow itself changed since its last
-successful run, and if so builds every non-dev config and publishes the ESP
-Web Tools installer pages to GitHub Pages. To publish right away, run it by
+successful run, and if so runs `scripts/test.sh` (see [Tests](#tests)), then
+builds every non-dev config and publishes the ESP Web Tools installer pages to
+GitHub Pages. Nothing is published if the tests fail; the run's `test-output`
+artifact has the firmware logs and screenshot diffs. A failed run opens a
+"Firmware build failed" issue on GitHub that mentions the repo owner (later
+failures comment on it), and the next successful publish closes it. To publish right away, run it by
 hand from the repository's Actions tab on GitHub ("Run workflow"). To reproduce it locally (note
 `prepare-ci.sh` rewrites the configs in place, so run it on a scratch copy or
 `git checkout -- RedSmartKnob devices` afterwards):

@@ -221,3 +221,6 @@ switch:
       - logger.log: "Artwork disabled"
       - script.execute:
           id: handle_media_album_art_display_placeholder
+    # Not in turn_on_action: the switch's state is still off there.
+    on_turn_on:
+      - script.execute: refresh_album_art

@@ -6,9 +6,6 @@ substitutions:
   comment: "Host build of the RedSmartKnob UI, for regression tests"
   enable_sendspin: false
   enable_wifi: false
-  # Each checkout's own API port, so tests in different checkouts can run at
-  # once; scripts/test.sh passes it (-s api_port N), see tests/conftest.py.
-  api_port: "6053"
   # Shorter waits, so tests don't sit through them (defaults in main.yaml).
   reboot_request_delay: 3s
   sleep_timer_minute_ms: "1000"
@@ -24,6 +21,15 @@ substitutions:
 
 esphome:
   name: "${name}"
+  on_boot:
+    # Take the API port from KNOB_API_PORT, before the API server opens its
+    # socket (setup priority 250), so tests can run several firmwares at once.
+    - priority: 900
+      then:
+        - lambda: |-
+            if (const char *port = getenv("KNOB_API_PORT")) {
+              esphome::api::global_api_server->set_port(atoi(port));
+            }
 
 host:
 
@@ -91,7 +97,6 @@ packages:
 # Test hooks, called by tests over the native API. The knob actions run the
 # same scripts as the rotary encoder (devices/*/device/rotary_knob.yaml).
 api:
-  port: ${api_port}
   actions:
     - action: test_knob_left
       then:

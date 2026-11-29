@@ -51,6 +51,8 @@ that needs them.
 encoder runs.
 
 Any test fails if the firmware exits unexpectedly or logs an error (`[E]`).
+A test that causes errors on purpose (a failed download, say) lists them with
+`device.expect_errors(regex, ...)`; other errors still fail it.
 
 For album art, the `image_server` fixture ([`image_server.py`](image_server.py))
 serves JPEGs on 127.0.0.1, standing in for HA's media proxy:
@@ -58,7 +60,7 @@ serves JPEGs on 127.0.0.1, standing in for HA's media proxy:
 (any name works; `rrggbb` picks the colour), made on request, and
 `image_server.requests` lists what the knob fetched. Give it to a track as
 `Track(..., picture=image_server.url("red"))`. The knob shows the cover on the
-media page.
+media page. Any path outside `/art/` is a 404.
 
 ## Running
 
@@ -69,14 +71,22 @@ libsdl2-dev xvfb`), uv, and a venv with `requirements.txt`. From the repo root:
 python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
 scripts/test.sh                      # validate configs, build host firmware, run tests
 scripts/test.sh -- -k restart -x     # arguments after -- go to pytest
-.venv/bin/python -m pytest tests     # tests only, with the firmware already built
+.venv/bin/python -m pytest tests -n 8   # tests only, with the firmware already built
 ```
 
-Each checkout builds the host firmware with its own API port (20000 plus a
-hash of its path; `KNOB_API_PORT` overrides it), so test runs in different
-worktrees don't collide. Run the tests through `scripts/test.sh`, or set
-`KNOB_API_PORT` to match the build if you run pytest yourself against a build
-made some other way.
+Tests run in parallel (pytest-xdist): `scripts/test.sh` uses twice the CPU
+cores by default, since the tests mostly wait; `TEST_WORKERS=0` runs them one
+at a time. Each firmware gets its own API port (the fixtures pick a free one
+and the host build reads it from `KNOB_API_PORT`), so parallel runs, and runs
+in different worktrees, don't collide. On 4 cores the suite takes about 45s
+with 8 workers, against about 5 minutes one at a time.
+
+At the end of a run, a "memory" section reports the peak memory of the whole
+run (the summed PSS of every process it started: pytest workers, firmwares,
+Xvfb servers, sampled twice a second) and each firmware's and X server's peak
+resident memory; `tests/output/memory.json` has the numbers per test. One
+firmware peaks around 120 MB and one X server around 65 MB; 8 workers peak
+around 860 MB in all.
 
 The first host build takes ~3 minutes. Firmware logs from the last run, every
 boot of a test in one file, are in `tests/output/<test>.log`.
@@ -101,9 +111,9 @@ A test whose golden image doesn't exist yet writes it and fails, so a new image
 is always looked at once.
 
 `golden/entities.json` works the same way for the device's own entities as HA
-sees them (type, name, category, icon, unit, options, ranges), so renaming or
-removing one, which would break users' dashboards and automations, shows up in
-review. It covers the app layer only: hardware entities a device adds (battery,
+sees them (type, name, category, icon, unit, options, ranges), so adding,
+renaming or removing one shows up in review: update the snapshot and say so in
+the PR (see CLAUDE.md). It covers the app layer only: hardware entities a device adds (battery,
 speaker switch, knob) aren't on the host build.
 
 ## Contrast
@@ -160,3 +170,8 @@ Things worth knowing:
 - Find a test harness for sendspin mode. ESPHome's sendspin components are
   ESP32-only, so only controls mode runs here; `scripts/test.sh --devices`
   still compiles sendspin mode for each device.
+- Run the tests in Gitea too, on pull requests and branch pushes, so a failure
+  shows before merging (GitHub only runs them daily on `main`): a
+  `.gitea/workflows/` job with the same steps as the workflow's `test` job,
+  made a required check on `main`. Needs an `act_runner` and Actions enabled
+  for the repo.

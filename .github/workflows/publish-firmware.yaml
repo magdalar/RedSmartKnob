@@ -12,6 +12,7 @@ permissions:
   pages: write
   id-token: write
   actions: read  # check-changes looks up the last successful run
+  issues: write  # notify opens an issue when a run fails
 
 concurrency:
   group: pages
@@ -52,10 +53,48 @@ jobs:
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  # The host tests (tests/README.md): validate every config, build the
+  # firmware for Linux and run the UI tests against it. The firmware is only
+  # built and published if they pass.
+  test:
     needs: check-changes
     # Run if changes are detected OR if triggered manually via workflow_dispatch
     if: ${{ needs.check-changes.outputs.should_run == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v8.3.2
+        with:
+          enable-cache: false
+
+      - name: Install SDL2 and Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev xvfb
+
+      - name: Install the test requirements
+        run: |
+          uv venv .venv
+          uv pip install --python .venv -r tests/requirements.txt
+
+      # Uses the ESPHome version pinned below in build.
+      - name: Run the tests
+        run: ./scripts/test.sh
+
+      # Firmware logs and the screenshots that didn't match (actual and diff).
+      - name: Upload test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: tests/output
+          if-no-files-found: ignore
+
+  build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -114,3 +153,42 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # On a failed run, open an issue (or comment on the one still open) that
+  # mentions the repo owner, so the failure reaches them by notification and
+  # email. The next successful build closes it.
+  notify:
+    needs: [check-changes, test, build, deploy]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open, update or close the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+          DEPLOYED: ${{ needs.deploy.result == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+          RESULTS: >-
+            check-changes: ${{ needs.check-changes.result }},
+            test: ${{ needs.test.result }},
+            build: ${{ needs.build.result }},
+            deploy: ${{ needs.deploy.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="Firmware build failed"
+          open="$(gh issue list --state open --author 'app/github-actions' --limit 50 \
+            --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // \"\"")"
+          sha="${GITHUB_SHA:0:7}"
+          if [ "$FAILED" = true ]; then
+            body="@$OWNER the [$GITHUB_WORKFLOW run]($RUN_URL) ($GITHUB_EVENT_NAME, $sha) failed: $RESULTS. If the tests failed, the run's \`test-output\` artifact has the firmware logs and screenshot diffs. Nothing was published."
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --body "$body"
+            else
+              gh issue create --title "$title" --body "$body"
+            fi
+          elif [ "$DEPLOYED" = true ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "Fixed: the [$GITHUB_WORKFLOW run]($RUN_URL) ($sha) passed and published the firmware."
+          fi
