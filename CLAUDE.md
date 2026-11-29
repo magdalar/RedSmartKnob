@@ -40,7 +40,8 @@ media knobs. README.md covers what it does, the tools, and how to build.
   `~/.cache/red-smart-knob/esphome/<version>/`, shared by every worktree and
   session, so don't delete them when done. One lock per version makes
   concurrent builds take turns. Running the pinned version removes caches of
-  older versions; caches of newer, trial versions stay until you delete them.
+  older versions (set `ESPHOME_KEEP_CACHES=1` when bisecting or comparing
+  versions); caches of newer, trial versions stay until you delete them.
 - There's no hardware here: flashing (`esphome run`) and on-device testing are
   the user's. Say which builds you ran and what still needs testing on a device.
 
