@@ -134,7 +134,10 @@ async def test_something(device: Device, check_screen) -> None:
 Things worth knowing:
 
 - HA sends one state change to the device as separate (entity, attribute)
-  updates, in the order the device subscribed. `set_ha_state` does the same.
+  updates, in the order the device subscribed, and only those whose value
+  changed: an attribute subscription is sent when its attribute or the entity's
+  state changed, a state subscription when the state did. `set_ha_state` (and
+  `publish`) do the same.
   The order matters: a new `media_content_id` clears the track metadata.
 - HA formats attributes before sending them: booleans as `on`/`off`, lists as
   `(255, 0, 0)`, and an attribute that's missing isn't sent. `set_ha_state`

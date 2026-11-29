@@ -37,6 +37,7 @@ GOLDEN_DIR = TESTS_DIR / "golden"
 OUTPUT_DIR = TESTS_DIR / "output"
 SCREEN = (360, 360)
 
+
 def checkout_api_port(root: Path = TESTS_DIR.parent) -> int:
     """This checkout's API port for the host firmware: stable, and different per
     checkout, so test runs in different worktrees don't collide. scripts/test.sh
@@ -243,22 +244,27 @@ class Device:
     # -- Home Assistant side
 
     def set_ha_state(self, entity_id: str, state: str, **attributes: object) -> None:
-        """Set an entity's state and attributes, as HA would, and push any the device follows.
+        """Set an entity's state and attributes, as HA would, and push what the device follows.
 
-        Attribute values are sent the way HA's ESPHome integration formats them
-        (`fake_ha.ha_format`); a None attribute is removed and not sent.
+        Like HA's ESPHome integration, a subscription is only sent an update when
+        something it cares about changed: the state, for a state subscription; for
+        an attribute subscription, the state or that attribute. Attribute values
+        are formatted as HA formats them (`fake_ha.ha_format`); a None attribute
+        is removed and not sent.
         """
+        state_changed = self.ha_states.get((entity_id, None)) != state
         self.ha_states[(entity_id, None)] = state
-        changed = {(entity_id, None)}
+        changed = {(entity_id, None)} if state_changed else set()
         for name, value in attributes.items():
             key = (entity_id, name)
             if (text := ha_format(value)) is None:
                 self.ha_states.pop(key, None)
-            else:
-                self.ha_states[key] = text
+                continue
+            if state_changed or self.ha_states.get(key) != text:
                 changed.add(key)
-        # HA's ESPHome integration tracks each (entity, attribute) subscription
-        # separately, so one state change reaches the device in subscription order.
+            self.ha_states[key] = text
+        # Each (entity, attribute) subscription is tracked separately, so one
+        # state change reaches the device in subscription order.
         if self.client is None:
             return
         for key in self.subscriptions:
