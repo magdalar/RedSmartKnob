@@ -87,7 +87,7 @@ packages:
 
 # The host platform's preferences file stores each entry's length in one byte,
 # so a text with the default max_length (255, a 256-byte entry) is never saved
-# (ESPHome 2026.11.1). Shorten the saved settings here; devices aren't affected.
+# (ESPHome 2026.11.1). Shorten every saved text setting here; devices aren't affected.
 text:
   - id: !extend preference_media_player_entity
     max_length: 100
@@ -98,4 +98,26 @@ text:
   - id: !extend target_light_entity
     max_length: 100
   - id: !extend target_fan_entity
+    max_length: 100
+  - id: !extend target_light_name
+    max_length: 100
+  - id: !extend target_fan_name
+    max_length: 100
+  - id: !extend setting_date_format
+    max_length: 100
+  - id: !extend setting_time_format
+    max_length: 100
+  - id: !extend setting_homeassistant_uri
+    max_length: 100
+  - id: !extend setting_playlist_1
+    max_length: 100
+  - id: !extend setting_playlist_1_name
+    max_length: 100
+  - id: !extend setting_playlist_2
+    max_length: 100
+  - id: !extend setting_playlist_2_name
+    max_length: 100
+  - id: !extend setting_playlist_3
+    max_length: 100
+  - id: !extend setting_playlist_3_name
     max_length: 100
