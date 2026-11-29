@@ -376,7 +376,8 @@ async def device(firmware: Path, xserver: XServer, tmp_path: Path,
                  request: pytest.FixtureRequest) -> AsyncIterator[Device]:
     """A booted device; fails the test if the firmware died or logged an error."""
     OUTPUT_DIR.mkdir(exist_ok=True)
-    log_path = OUTPUT_DIR / f"{request.node.name}.log"
+    # Test ids can hold "/" (parameters like "library://track/1").
+    log_path = OUTPUT_DIR / (re.sub(r"[^\w.\-\[\]=]+", "_", request.node.name) + ".log")
     log_path.unlink(missing_ok=True)
     dev = Device(firmware, xserver, tmp_path / "prefs", log_path)
     try:
