@@ -69,7 +69,8 @@ lvgl:
                   width: 25%
                   height: 25%
                   radius: 1000  # perfect circle
-                  checkable: true
+                  # Not checkable: a tap would check it before HA answers, and
+                  # it'd stay wrong if HA ignores the toggle. HA's state sets it.
                   styles: rsk_bg_accent_dark
                   checked:
                     styles: rsk_bg_accent
@@ -128,7 +129,8 @@ lvgl:
                   width: 25%
                   height: 25%
                   radius: 1000  # perfect circle
-                  checkable: true
+                  # Not checkable: a tap would check it before HA answers, and
+                  # it'd stay wrong if HA ignores the toggle. HA's state sets it.
                   styles: rsk_bg_accent_dark
                   checked:
                     styles: rsk_bg_accent
