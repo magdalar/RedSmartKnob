@@ -24,7 +24,7 @@ media knobs. README.md covers what it does, the tools, and how to build.
 ## Building and checking changes
 
 - Run ESPHome as `scripts/esphome.sh <args>` (from any directory): it uses the
-  version pinned in the workflow, through `uvx`, and the shared build cache
+  version pinned in `.esphome-version`, through `uvx`, and the shared build cache
   below. `ESPHOME_VERSION=<version>` tries another release.
 - Always validate and build the `*.dev.yaml` configs. The non-dev configs fetch
   packages from `github.com/magdalar/RedSmartKnob` `main`, so they ignore local
@@ -49,7 +49,7 @@ media knobs. README.md covers what it does, the tools, and how to build.
 
 - Commit messages: one plain sentence in the imperative, no prefix
   (`Update to esphome 2026.10.2`, `Increase default brightness to 80%`).
-- ESPHome upgrades change the pinned version in the workflow (and
+- ESPHome upgrades change the pinned version in `.esphome-version` (and
   `min_version` in `RedSmartKnob/esphome.yaml` if new features need it). When
   an upstream PR pulled in via `external_components` lands in a release, drop
   the override in the same or a following commit and say which release it

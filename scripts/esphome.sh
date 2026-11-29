@@ -1,5 +1,6 @@
 #!/bin/bash
-# ESPHome at the version CI pins, with its builds kept outside the checkout.
+# ESPHome at the version pinned in .esphome-version, with its builds kept
+# outside the checkout.
 #
 #   scripts/esphome.sh compile redknob.sendspin.dev.yaml   any esphome arguments
 #   scripts/esphome.sh --cache-dir                         print the build cache in use
@@ -19,7 +20,7 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-pinned="$(sed -n 's/.*esphome==\([0-9.]*\).*/\1/p' "$repo/.github/workflows/publish-firmware.yaml")"
+pinned="$(tr -d '[:space:]' < "$repo/.esphome-version")"
 version="${ESPHOME_VERSION:-$pinned}"
 root="${ESPHOME_BUILD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/red-smart-knob/esphome}"
 export ESPHOME_DATA_DIR="$root/$version"
