@@ -287,7 +287,7 @@ script:
             ? id(preference_sleep_timer_audiobook_mins).state
             : id(preference_sleep_timer_music_mins).state;
           ESP_LOGI("actions_media", "Sleep timer [re-]starting: %d minutes.", sleep_timer_mins);
-          return (uint32_t) (sleep_timer_mins * 60.0f * 1000.0f);
+          return (uint32_t) (sleep_timer_mins * (float) ${sleep_timer_minute_ms});
       - lambda: |-
           ESP_LOGI("actions_media", "Sleep timer expired. Pausing playback.");
           id(set_media_pause)->execute();

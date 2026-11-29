@@ -37,6 +37,12 @@ keeping its saved settings and HA's entity states, as on a real device.
 gets a fresh API connection, so `subscriptions`, `actions` and entity states
 start empty; `Device.boots` counts boots.
 
+`host/controls.yaml` shortens two waits so tests don't sit through them: the
+reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s
+on the devices), and a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`).
+The screen and idle timeouts are left as on the devices; set them low in a test
+that needs them.
+
 Any test fails if the firmware exits unexpectedly or logs an error (`[E]`).
 
 ## Running
