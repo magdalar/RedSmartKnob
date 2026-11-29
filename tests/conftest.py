@@ -48,8 +48,8 @@ MAX_CHANGED_FRACTION = 0.002
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--firmware",
-        default=str(TESTS_DIR / "host/.esphome/build/knob-host/.pioenvs/knob-host/program"),
-        help="host firmware binary built from tests/host/controls.yaml",
+        default=str(TESTS_DIR / "host/.esphome/knob-host"),
+        help="host firmware built from tests/host/controls.yaml (scripts/test.sh copies it here)",
     )
     parser.addoption(
         "--update-golden",
