@@ -9,7 +9,7 @@ from fake_ha import FakeMediaPlayer
 
 pytestmark = pytest.mark.asyncio
 
-SWIPE_LEFT = ((270, 180), (90, 180))   # next page; clear of the media page's volume arc
+SWIPE_LEFT = ((270, 180), (90, 180))   # next page; clear of the media page's progress arc
 SWIPE_RIGHT = ((90, 180), (270, 180))  # previous page
 SWIPE_UP = ((180, 270), (180, 90))
 SWIPE_DOWN = ((180, 90), (180, 270))

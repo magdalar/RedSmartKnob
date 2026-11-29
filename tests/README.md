@@ -145,7 +145,7 @@ Things worth knowing:
 - `navigate_left` moves forward through the pages (time, media, playlists, and
   light/fan when enabled); `navigate_right` moves back.
 - Swipes need continuous motion and must start clear of arcs and sliders,
-  which take the drag instead (the media page's volume arc runs along its left
+  which take the drag instead (the media page's progress arc runs along its left
   edge). The SDL touchscreen polls every 16ms, like the devices' interrupt-driven
   CST816; at ESPHome's default of 50ms, LVGL never sees a swipe.
 - Saved text settings longer than 254 bytes are lost on `host`: its preferences
