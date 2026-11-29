@@ -29,6 +29,7 @@ from Xlib import X, display as xdisplay
 from Xlib.ext import xtest
 
 from fake_ha import FakeEntity, ha_format
+from image_server import ImageServer
 
 TESTS_DIR = Path(__file__).parent
 GOLDEN_DIR = TESTS_DIR / "golden"
@@ -326,6 +327,14 @@ def firmware(request: pytest.FixtureRequest) -> Path:
     if not path.exists():
         pytest.skip(f"host firmware not built: {path} (see tests/README.md)")
     return path
+
+
+@pytest.fixture
+def image_server() -> Iterator[ImageServer]:
+    """Album art over HTTP on 127.0.0.1 (tests/image_server.py)."""
+    server = ImageServer()
+    yield server
+    server.close()
 
 
 @pytest.fixture

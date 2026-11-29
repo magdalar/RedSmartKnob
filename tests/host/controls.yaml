@@ -6,6 +6,9 @@ substitutions:
   comment: "Host build of the RedSmartKnob UI, for regression tests"
   enable_sendspin: false
   enable_wifi: false
+  # Shorter waits, so tests don't sit through them (defaults in main.yaml).
+  reboot_request_delay: 3s
+  sleep_timer_minute_ms: "1000"
   repo_base_uri: "../../RedSmartKnob"
 
   dev_has_battery: "false"

@@ -37,7 +37,21 @@ keeping its saved settings and HA's entity states, as on a real device.
 gets a fresh API connection, so `subscriptions`, `actions` and entity states
 start empty; `Device.boots` counts boots.
 
+`host/controls.yaml` shortens two waits so tests don't sit through them: the
+reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s
+on the devices), and a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`).
+The screen and idle timeouts are left as on the devices; set them low in a test
+that needs them.
+
 Any test fails if the firmware exits unexpectedly or logs an error (`[E]`).
+
+For album art, the `image_server` fixture ([`image_server.py`](image_server.py))
+serves JPEGs on 127.0.0.1, standing in for HA's media proxy:
+`image_server.url("red")` is a red cover with a lighter square in the middle
+(any name works; `rrggbb` picks the colour), made on request, and
+`image_server.requests` lists what the knob fetched. Give it to a track as
+`Track(..., picture=image_server.url("red"))`. The knob shows the cover on the
+media page.
 
 ## Running
 
