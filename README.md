@@ -91,8 +91,13 @@ Follow the Flash links to install.
     `tests/requirements.txt`
 
 ESPHome downloads the ESP-IDF toolchain on first build (about 2 GB in
-`~/.cache/esphome`, plus about 1.3 GB per device build under its `.esphome/`).
-A cold build takes several minutes; later builds are incremental.
+`~/.cache/esphome`). A cold build takes several minutes; later builds are
+incremental. [`scripts/esphome`](scripts/esphome) runs the ESPHome version CI
+pins and keeps builds (about 1 GB per device config) in
+`~/.cache/red-smart-knob/esphome/<version>/`, shared by every checkout and
+worktree; plain `esphome` puts them in each config's `.esphome/` instead.
+Running the pinned version removes the caches of older versions; a newer one
+tried with `ESPHOME_VERSION=<version> scripts/esphome ...` is kept.
 
 ### Building locally
 
@@ -107,9 +112,9 @@ cd devices/guition-redknob-jc3636k518c
 cp secrets.yaml.example secrets.yaml     # then edit it
 openssl rand -base64 32                  # a valid api_encryption_key
 
-esphome config  redknob.sendspin.dev.yaml   # validate (seconds)
-esphome compile redknob.sendspin.dev.yaml   # build
-esphome run     redknob.sendspin.dev.yaml   # build + flash over USB or OTA, then show logs
+../../scripts/esphome config  redknob.sendspin.dev.yaml   # validate (seconds)
+../../scripts/esphome compile redknob.sendspin.dev.yaml   # build
+../../scripts/esphome run     redknob.sendspin.dev.yaml   # build + flash over USB or OTA, then show logs
 ```
 
 For the Red Smart Knob, flash the ESP32-S3 (it shows up as `/dev/ttyACM0`);
