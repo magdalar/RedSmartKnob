@@ -21,7 +21,8 @@ For each test, the `device` fixture in [`conftest.py`](conftest.py) starts:
 
 The fake HA can also hold entities that react to the actions the firmware
 calls, from [`fake_ha.py`](fake_ha.py): `FakeMediaPlayer` (a Music Assistant
-player with a queue of tracks), `FakeLight` and `FakeFan`. Add one with
+player with a queue of tracks), `FakeLight`, and `FakeFan` (with 3 speeds by
+default, or any `speed_count`; requests snap to a speed as in HA). Add one with
 `device.add_ha_entity(...)`; when the firmware calls an action on it (say
 `media_player.media_play_pause`), it updates its state the way HA would and the
 new state is pushed to the firmware. To change one "remotely", as another app

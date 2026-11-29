@@ -12,6 +12,7 @@ Actions an entity doesn't know are recorded by the device but change nothing.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -220,13 +221,27 @@ class FakeLight(FakeEntity):
 
 
 class FakeFan(FakeEntity):
-    """A fan with a speed percentage."""
+    """A fan with a fixed number of speeds, like most HA fans.
+
+    `speed_count=3` is off/low/medium/high (reported as 0, 33, 66, 100%), and
+    `speed_count=10` is 10% steps. As HA fan integrations do, `fan.turn_on`
+    rounds the requested percentage up to the next speed and reports that
+    speed's percentage, so a 3-speed fan asked for 40% runs at medium and
+    reports 66. A percentage of 0 turns it off. `percentage_step` is reported
+    as HA does (100 / speed_count).
+    """
 
     def __init__(self, entity_id: str = DEFAULT_FAN, on: bool = False,
-                 percentage: int = 100) -> None:
+                 speed_count: int = 3, speed: int | None = None) -> None:
         super().__init__(entity_id)
         self.on = on
-        self.percentage = percentage
+        self.speed_count = speed_count
+        self.speed = speed if speed is not None else speed_count  # 1..speed_count
+
+    @property
+    def percentage(self) -> int:
+        """The current speed as HA reports it (0 while off)."""
+        return self.speed * 100 // self.speed_count if self.on else 0
 
     @property
     def state(self) -> str:
@@ -234,7 +249,7 @@ class FakeFan(FakeEntity):
 
     @property
     def attributes(self) -> dict[str, object]:
-        return {"percentage": self.percentage if self.on else 0}
+        return {"percentage": self.percentage, "percentage_step": 100 / self.speed_count}
 
     def handle(self, action: str, data: Mapping[str, str]) -> bool:
         if action == "fan.toggle":
@@ -242,9 +257,14 @@ class FakeFan(FakeEntity):
         elif action == "fan.turn_off":
             self.on = False
         elif action == "fan.turn_on":
-            self.on = True
             if "percentage" in data:
-                self.percentage = int(float(data["percentage"]))
+                requested = float(data["percentage"])
+                if requested <= 0:
+                    self.on = False
+                    return True
+                self.speed = min(self.speed_count,
+                                 max(1, math.ceil(requested * self.speed_count / 100)))
+            self.on = True
         else:
             return False
         return True

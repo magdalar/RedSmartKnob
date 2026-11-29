@@ -85,12 +85,28 @@ def test_light() -> None:
     assert light.state == "off"
 
 
-def test_fan() -> None:
-    fan = FakeFan()
-    fan.handle("fan.turn_on", {"percentage": "40"})
-    assert (fan.state, fan.attributes["percentage"]) == ("on", 40)
+@pytest.mark.parametrize(("speed_count", "requested", "reported"), [
+    (3, 10, 33), (3, 40, 66), (3, 67, 100), (3, 100, 100),
+    (10, 1, 10), (10, 45, 50), (10, 100, 100),
+])
+def test_fan_snaps_to_its_speeds(speed_count: int, requested: int, reported: int) -> None:
+    fan = FakeFan(speed_count=speed_count)
+    fan.handle("fan.turn_on", {"percentage": str(requested)})
+    assert (fan.state, fan.attributes["percentage"]) == ("on", reported)
+    assert fan.attributes["percentage_step"] == 100 / speed_count
+
+
+def test_fan_on_off() -> None:
+    fan = FakeFan(speed_count=3, speed=1)
+    fan.handle("fan.turn_on", {})  # resumes its last speed
+    assert fan.attributes["percentage"] == 33
     fan.handle("fan.turn_off", {})
     assert (fan.state, fan.attributes["percentage"]) == ("off", 0)
+    fan.handle("fan.turn_on", {"percentage": "66"})
+    fan.handle("fan.turn_on", {"percentage": "0"})  # 0% turns it off, as in HA
+    assert fan.state == "off"
+    fan.handle("fan.toggle", {})
+    assert fan.attributes["percentage"] == 66
 
 
 @pytest.mark.asyncio
