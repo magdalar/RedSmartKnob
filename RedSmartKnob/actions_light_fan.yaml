@@ -60,6 +60,15 @@ sensor:
           id: fan_speed_arc
           value: !lambda 'return (int)x;'
 
+  # --- Fan Speed Step (100 / number of speeds), for snapping the arc ---
+  - platform: homeassistant
+    id: fan_percentage_step
+    entity_id: ${placeholder_id_fan}
+    attribute: percentage_step
+    internal: true
+    filters:
+      - filter_out: NAN
+
 text_sensor:
   - platform: homeassistant
     id: light_current_color
@@ -218,6 +227,7 @@ esphome:
               ESP_LOGI("actions_light_fan", "Updating fan entity: %s", new_entity.c_str());
               id(fan_current_state)->set_entity_id(new_entity.c_str());
               id(fan_current_speed)->set_entity_id(new_entity.c_str());
+              id(fan_percentage_step)->set_entity_id(new_entity.c_str());
               id(target_fan_entity).publish_state(new_entity);
             }
 
@@ -229,6 +239,32 @@ script:
           service: fan.toggle
           data:
             entity_id: !lambda 'return id(target_fan_entity).state;'
+
+  # Called when the fan arc is released: snap to the fan's nearest speed, if it
+  # reports percentage_step, then turn it on at that speed or off.
+  - id: fan_set_from_arc
+    parameters:
+      value: int
+    then:
+      - lambda: |-
+          int pct = value;
+          const float step = id(fan_percentage_step).state;
+          if (!std::isnan(step) && step > 0.0f && step < 100.0f) {
+            const int speeds = (int) lroundf(100.0f / step);
+            int speed = (int) lroundf(value / step);
+            if (speed < 0) speed = 0;
+            if (speed > speeds) speed = speeds;
+            // The percentage HA reports for that speed. HA rounds a requested
+            // percentage up to the next speed, so sending a rounded-up value
+            // (67 for 2 of 3) would select the speed above.
+            pct = speed * 100 / speeds;
+          }
+          lv_arc_set_value(id(fan_speed_arc), pct);
+          if (pct > 0) {
+            id(fan_turn_on)->execute(pct);
+          } else {
+            id(fan_turn_off)->execute();
+          }
 
   - id: fan_turn_on
     parameters:
