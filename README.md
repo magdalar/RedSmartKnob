@@ -134,9 +134,11 @@ ESPHOME_VERSION=2026.12.0 scripts/test.sh --devices  # try a new ESPHome release
 
 ### Firmware site (CI)
 
-On every push to `main` that touches `scripts/`, `RedSmartKnob/` or `devices/`,
-the GitHub workflow builds every non-dev config and publishes the ESP Web Tools
-installer pages to GitHub Pages. To reproduce it locally (note
+Once a day (10:23 UTC), the GitHub workflow checks whether `scripts/`,
+`RedSmartKnob/`, `devices/` or the workflow itself changed since its last
+successful run, and if so builds every non-dev config and publishes the ESP
+Web Tools installer pages to GitHub Pages. To publish right away, run it by
+hand from the repository's Actions tab on GitHub ("Run workflow"). To reproduce it locally (note
 `prepare-ci.sh` rewrites the configs in place, so run it on a scratch copy or
 `git checkout -- RedSmartKnob devices` afterwards):
 
