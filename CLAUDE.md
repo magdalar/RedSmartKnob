@@ -23,7 +23,7 @@ media knobs. README.md covers what it does, the tools, and how to build.
 
 ## Building and checking changes
 
-- Run ESPHome as `scripts/esphome <args>` (from any directory): it uses the
+- Run ESPHome as `scripts/esphome.sh <args>` (from any directory): it uses the
   version pinned in the workflow, through `uvx`, and the shared build cache
   below. `ESPHOME_VERSION=<version>` tries another release.
 - Always validate and build the `*.dev.yaml` configs. The non-dev configs fetch
@@ -31,8 +31,8 @@ media knobs. README.md covers what it does, the tools, and how to build.
   edits. A dev config needs `secrets.yaml` next to it (copy
   `secrets.yaml.example`; `api_encryption_key` must be valid base64, e.g.
   `openssl rand -base64 32`). `secrets.yaml` and `.esphome/` are gitignored.
-- For each device a change touches, run `scripts/esphome config <dev.yaml>`
-  (seconds), then `scripts/esphome compile <dev.yaml>` for both modes (sendspin and controls),
+- For each device a change touches, run `scripts/esphome.sh config <dev.yaml>`
+  (seconds), then `scripts/esphome.sh compile <dev.yaml>` for both modes (sendspin and controls),
   since `enable_sendspin` switches which files are included. A change in
   `RedSmartKnob/` affects every device.
 - A cold compile takes ~5 minutes; incremental builds are much faster. The
