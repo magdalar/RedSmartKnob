@@ -52,3 +52,6 @@ media knobs. README.md covers what it does, the tools, and how to build.
 - `prepare-ci.sh` rewrites configs in place for CI; never commit its output.
 - Gitea is the source of truth and push-mirrors to GitHub, where the workflow
   runs. The flash links in the READMEs point at the GitHub Pages site; keep them.
+- HA entities are for state tracking, debugging and reaching settings, not
+  dashboards; the device is the interface. Adding or renaming entities and
+  options is fine: update `tests/golden/entities.json` and say so in the PR.
