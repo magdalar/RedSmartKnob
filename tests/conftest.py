@@ -139,8 +139,8 @@ class Device:
 
     # -- power
 
-    async def boot(self) -> None:
-        """Start the firmware and connect the fake HA to it."""
+    async def boot(self, connect: bool = True) -> None:
+        """Start the firmware, and connect the fake HA to it unless `connect` is False."""
         if _port_open(API_PORT):
             pytest.fail(f"port {API_PORT} is in use: is another firmware instance running?")
         self._reset_connection()
@@ -157,7 +157,13 @@ class Device:
                        "the firmware's API port")
         if proc.poll() is not None:
             pytest.fail(f"firmware exited with {proc.returncode}; see {self.log_path}")
+        if connect:
+            await self.connect_ha()
 
+    async def connect_ha(self) -> None:
+        """Connect the fake HA, as HA does when it starts or the device appears."""
+        assert self.client is None, "the fake HA is already connected"
+        self._reset_connection()
         client = self.client = APIClient("127.0.0.1", API_PORT, None)
         await client.connect(login=True)
         entities, services = await client.list_entities_services()
@@ -174,6 +180,12 @@ class Device:
 
         client.subscribe_service_calls(self._on_action)
         client.subscribe_home_assistant_states(on_state_sub, on_state_sub)
+
+    async def disconnect_ha(self) -> None:
+        """Disconnect the fake HA, as when HA restarts. The firmware keeps running."""
+        assert self.client is not None, "the fake HA isn't connected"
+        await self.client.disconnect()
+        self.client = None
 
     async def shutdown(self) -> None:
         """Disconnect and stop the firmware, if it's running."""
@@ -353,7 +365,8 @@ async def device(firmware: Path, xserver: XServer, tmp_path: Path,
     log_path.unlink(missing_ok=True)
     dev = Device(firmware, xserver, tmp_path / "prefs", log_path)
     try:
-        await dev.boot()
+        # @pytest.mark.no_ha boots without the fake HA; the test calls connect_ha().
+        await dev.boot(connect=request.node.get_closest_marker("no_ha") is None)
         yield dev
         proc = dev.proc
         assert proc.poll() is None, f"firmware exited with {proc.returncode}; see {log_path}"

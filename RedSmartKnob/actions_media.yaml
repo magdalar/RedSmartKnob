@@ -65,7 +65,14 @@ text:
           if (!x.starts_with("media_player.")) {
             // It's bad, reject it. Don't need to reboot.
             ESP_LOGW("actions_time", "Rejecting invalid media_player entity; must start with \"media_player.\"; found: %s", x.c_str());
-            id(preference_media_player_entity).publish_state(id(preference_media_player_entity).state);
+            // ESPHome saves the value it got once this action returns, even a
+            // rejected one; set the current value again right after that.
+            auto *setting = id(preference_media_player_entity);
+            const std::string current = setting->state;
+            setting->publish_state(current);
+            App.scheduler.set_timeout(setting, "revert_rejected", 0, [setting, current]() {
+              setting->make_call().set_value(current).perform();
+            });
             return;
           }
           // New value accepted, ask for a reboot.

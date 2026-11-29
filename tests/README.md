@@ -33,7 +33,10 @@ The device can reboot within a test. On `host`, a restart (the Restart button,
 or the reboot after a settings change) ends the process with exit code 0;
 `Device.wait_for_restart()` waits for that and boots the firmware again,
 keeping its saved settings and HA's entity states, as on a real device.
-`Device.power_cycle()` stops it without warning and boots it again. Each boot
+`Device.power_cycle()` stops it without warning and boots it again. The fake HA can
+also come and go while the firmware keeps running: `Device.disconnect_ha()`
+and `Device.connect_ha()`, as when HA restarts; mark a test
+`@pytest.mark.no_ha` to boot the device with HA absent. Each boot
 gets a fresh API connection, so `subscriptions`, `actions` and entity states
 start empty; `Device.boots` counts boots.
 
@@ -90,6 +93,12 @@ scripts/test.sh -- --update-golden
 
 A test whose golden image doesn't exist yet writes it and fails, so a new image
 is always looked at once.
+
+`golden/entities.json` works the same way for the device's own entities as HA
+sees them (type, name, category, icon, unit, options, ranges), so renaming or
+removing one, which would break users' dashboards and automations, shows up in
+review. It covers the app layer only: hardware entities a device adds (battery,
+speaker switch, knob) aren't on the host build.
 
 ## Contrast
 
