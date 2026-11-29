@@ -51,6 +51,8 @@ that needs them.
 encoder runs.
 
 Any test fails if the firmware exits unexpectedly or logs an error (`[E]`).
+A test that causes errors on purpose (a failed download, say) lists them with
+`device.expect_errors(regex, ...)`; other errors still fail it.
 
 For album art, the `image_server` fixture ([`image_server.py`](image_server.py))
 serves JPEGs on 127.0.0.1, standing in for HA's media proxy:
@@ -58,7 +60,7 @@ serves JPEGs on 127.0.0.1, standing in for HA's media proxy:
 (any name works; `rrggbb` picks the colour), made on request, and
 `image_server.requests` lists what the knob fetched. Give it to a track as
 `Track(..., picture=image_server.url("red"))`. The knob shows the cover on the
-media page.
+media page. Any path outside `/art/` is a 404.
 
 ## Running
 

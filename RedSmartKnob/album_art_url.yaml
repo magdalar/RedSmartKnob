@@ -37,6 +37,18 @@ image:
 http_request:
 
 script:
+  # Show the current track's cover again, e.g. once "Display Album Art" is
+  # turned back on: it wasn't fetched while the setting was off.
+  - id: refresh_album_art
+    then:
+      - if:
+          condition:
+            lambda: 'return !id(media_thumbnail).state.empty();'
+          then:
+            - script.execute:
+                id: handle_media_album_url
+                url: !lambda 'return id(media_thumbnail).state;'
+
   - id: handle_media_album_url
     parameters:
       url: std::string
