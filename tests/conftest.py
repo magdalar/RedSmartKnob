@@ -28,6 +28,8 @@ from PIL import Image, ImageChops
 from Xlib import X, display as xdisplay
 from Xlib.ext import xtest
 
+from fake_ha import FakeEntity, ha_format
+
 TESTS_DIR = Path(__file__).parent
 GOLDEN_DIR = TESTS_DIR / "golden"
 OUTPUT_DIR = TESTS_DIR / "output"
@@ -122,6 +124,8 @@ class Device:
         self.boots = 0
         # Entity state the fake HA serves: {(entity_id, attribute or None): state}.
         self.ha_states: dict[tuple[str, str | None], str] = {}
+        # Fake HA entities that react to actions (tests/fake_ha.py), by entity id.
+        self.ha_entities: dict[str, FakeEntity] = {}
         self._reset_connection()
 
     def _reset_connection(self) -> None:
@@ -167,7 +171,7 @@ class Device:
             if key in self.ha_states:
                 client.send_home_assistant_state(entity_id, attribute, self.ha_states[key])
 
-        client.subscribe_service_calls(self.actions.append)
+        client.subscribe_service_calls(self._on_action)
         client.subscribe_home_assistant_states(on_state_sub, on_state_sub)
 
     async def shutdown(self) -> None:
@@ -217,16 +221,43 @@ class Device:
     # -- Home Assistant side
 
     def set_ha_state(self, entity_id: str, state: str, **attributes: object) -> None:
-        """Set an entity's state and attributes, as HA would, and push any the device follows."""
+        """Set an entity's state and attributes, as HA would, and push any the device follows.
+
+        Attribute values are sent the way HA's ESPHome integration formats them
+        (`fake_ha.ha_format`); a None attribute is removed and not sent.
+        """
         self.ha_states[(entity_id, None)] = state
+        changed = {(entity_id, None)}
         for name, value in attributes.items():
-            self.ha_states[(entity_id, name)] = str(value)
+            key = (entity_id, name)
+            if (text := ha_format(value)) is None:
+                self.ha_states.pop(key, None)
+            else:
+                self.ha_states[key] = text
+                changed.add(key)
         # HA's ESPHome integration tracks each (entity, attribute) subscription
         # separately, so one state change reaches the device in subscription order.
-        changed = {(entity_id, None), *((entity_id, name) for name in attributes)}
+        if self.client is None:
+            return
         for key in self.subscriptions:
             if key in changed:
                 self.client.send_home_assistant_state(key[0], key[1], self.ha_states[key])
+
+    def add_ha_entity(self, entity: FakeEntity) -> FakeEntity:
+        """Have the fake HA serve `entity` and apply the actions the device calls on it."""
+        self.ha_entities[entity.entity_id] = entity
+        self.publish(entity)
+        return entity
+
+    def publish(self, entity: FakeEntity) -> None:
+        """Push an entity's current state, e.g. after a test changed it "remotely"."""
+        self.set_ha_state(entity.entity_id, entity.state, **entity.attributes)
+
+    def _on_action(self, call: HomeassistantServiceCall) -> None:
+        self.actions.append(call)
+        entity = self.ha_entities.get(call.data.get("entity_id", ""))
+        if entity is not None and entity.handle(call.service, call.data):
+            self.publish(entity)
 
     def actions_named(self, name: str) -> list[HomeassistantServiceCall]:
         return [a for a in self.actions if a.service == name]

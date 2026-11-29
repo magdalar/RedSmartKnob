@@ -19,6 +19,15 @@ For each test, the `device` fixture in [`conftest.py`](conftest.py) starts:
   and reads and controls its entities (`Device.state_of`, `Device.entities`,
   `Device.press_button`).
 
+The fake HA can also hold entities that react to the actions the firmware
+calls, from [`fake_ha.py`](fake_ha.py): `FakeMediaPlayer` (a Music Assistant
+player with a queue of tracks), `FakeLight` and `FakeFan`. Add one with
+`device.add_ha_entity(...)`; when the firmware calls an action on it (say
+`media_player.media_play_pause`), it updates its state the way HA would and the
+new state is pushed to the firmware. To change one "remotely", as another app
+would, change it and call `device.publish(entity)`. They last across reboots,
+like HA's states.
+
 The device can reboot within a test. On `host`, a restart (the Restart button,
 or the reboot after a settings change) ends the process with exit code 0;
 `Device.wait_for_restart()` waits for that and boots the firmware again,
@@ -69,10 +78,14 @@ Put tests for one area in their own `test_<area>.py`.
 
 ```python
 async def test_something(device: Device, check_screen) -> None:
+    player = device.add_ha_entity(FakeMediaPlayer(playing=True))  # HA has a player
     await device.settle(1)                                   # let boot finish
-    device.set_ha_state(PLAYER, "playing", media_title="X")  # HA pushes a state
     await device.tap(180, 180)                               # touch the screen
+    await device.tap(180, 198)
     call = await device.wait_for_action("media_player.media_play_pause")
+    assert player.state == "paused"                          # HA applied it
+    player.handle("media_player.media_next_track", {})       # another remote skips
+    device.publish(player)
     check_screen("my_screen")
 ```
 
@@ -81,6 +94,9 @@ Things worth knowing:
 - HA sends one state change to the device as separate (entity, attribute)
   updates, in the order the device subscribed. `set_ha_state` does the same.
   The order matters: a new `media_content_id` clears the track metadata.
+- HA formats attributes before sending them: booleans as `on`/`off`, lists as
+  `(255, 0, 0)`, and an attribute that's missing isn't sent. `set_ha_state`
+  does the same (`fake_ha.ha_format`).
 - `navigate_left` moves forward through the pages (time, media, playlists, and
   light/fan when enabled); `navigate_right` moves back.
 - Swipes need continuous motion and must start clear of arcs and sliders,
