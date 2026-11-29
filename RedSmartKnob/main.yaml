@@ -1,5 +1,7 @@
 substitutions:
   enable_sendspin: false
+  # Only the host (Linux) test build turns this off: it has no Wi-Fi.
+  enable_wifi: true
 
   # Your weather entity in Home Assistant. You can configure it via HA.
   weather: weather.not_set_yet
@@ -19,7 +21,7 @@ substitutions:
 
 packages:
   app_esphome: !include esphome.yaml
-  app_wifi: !include wifi.yaml
+  app_wifi: !include ${ "wifi.yaml" if enable_wifi else "disabled.yaml" }
   # Logic for startup / boot time.
   app_startup: !include startup.yaml
 

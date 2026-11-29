@@ -86,6 +86,9 @@ Follow the Flash links to install.
   - `git` and GNU `patch` (the Opus codec pulled in by sendspin patches its
     sources at build time and fails with "'patch' command not found" without it)
   - `esptool` (bundled with ESPHome) and USB access to the device, for flashing
+  - For the tests: a C++ compiler, SDL2 and Xvfb (on Debian/Ubuntu:
+    `apt install build-essential libsdl2-dev xvfb`), and a Python venv with
+    `tests/requirements.txt`
 
 ESPHome downloads the ESP-IDF toolchain on first build (about 2 GB in
 `~/.cache/esphome`, plus about 1.3 GB per device build under its `.esphome/`).
@@ -113,6 +116,22 @@ For the Red Smart Knob, flash the ESP32-S3 (it shows up as `/dev/ttyACM0`);
 see the [device notes](devices/guition-redknob-jc3636k518c/README.md#device-notes)
 about its two chips.
 
+### Tests
+
+`scripts/test.sh` checks a change without hardware: it validates every dev
+config, then builds the app for ESPHome's `host` platform (a Linux program
+drawing the 360x360 UI into an SDL window) and runs the tests in `tests/`
+against it. A fake Home Assistant talks to the device over the native API,
+tests can tap, swipe and restart it, and screenshots are compared with
+`tests/golden/`. `--devices` also compiles every device's dev configs.
+[`tests/README.md`](tests/README.md) has the details.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
+scripts/test.sh                                   # under a minute once built
+ESPHOME_VERSION=2026.12.0 scripts/test.sh --devices  # try a new ESPHome release
+```
+
 ### Firmware site (CI)
 
 On every push to `main` that touches `scripts/`, `RedSmartKnob/` or `devices/`,
@@ -126,9 +145,20 @@ installer pages to GitHub Pages. To reproduce it locally (note
 ./scripts/build-firmware.sh -f 2026.11.28.0 -o site
 ```
 
-To move to a new ESPHome release, change the version in the workflow, build
-both modes of each device locally with that version, and commit with a message
-like `Update to esphome 2026.10.2`.
+To move to a new ESPHome release, run
+`ESPHOME_VERSION=<new> scripts/test.sh --devices`, then change the version in
+the workflow and commit with a message like `Update to esphome 2026.11.1`.
+
+## Known issues
+
+  - Controls mode: a knob that connects while the player is paused shows
+    `00:00 / 99:99` until playback resumes. The position label is only
+    refreshed by the 1-second tick while playing (`RedSmartKnob/mediaplayer.yaml`).
+  - Changing an entity setting (media player, weather, light, ...) saves it
+    only when the knob reboots a minute later. The immediate
+    `global_preferences->sync()` in `slow_trigger_reboot_sequence` runs before
+    ESPHome stores the new value, so power-cycling the knob within that minute
+    loses the change.
 
 ## References and Inspirations
 
