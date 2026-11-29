@@ -72,6 +72,12 @@ scripts/test.sh -- -k restart -x     # arguments after -- go to pytest
 .venv/bin/python -m pytest tests     # tests only, with the firmware already built
 ```
 
+Each checkout builds the host firmware with its own API port (20000 plus a
+hash of its path; `KNOB_API_PORT` overrides it), so test runs in different
+worktrees don't collide. Run the tests through `scripts/test.sh`, or set
+`KNOB_API_PORT` to match the build if you run pytest yourself against a build
+made some other way.
+
 The first host build takes ~3 minutes. Firmware logs from the last run, every
 boot of a test in one file, are in `tests/output/<test>.log`.
 
@@ -128,7 +134,10 @@ async def test_something(device: Device, check_screen) -> None:
 Things worth knowing:
 
 - HA sends one state change to the device as separate (entity, attribute)
-  updates, in the order the device subscribed. `set_ha_state` does the same.
+  updates, in the order the device subscribed, and only those whose value
+  changed: an attribute subscription is sent when its attribute or the entity's
+  state changed, a state subscription when the state did. `set_ha_state` (and
+  `publish`) do the same.
   The order matters: a new `media_content_id` clears the track metadata.
 - HA formats attributes before sending them: booleans as `on`/`off`, lists as
   `(255, 0, 0)`, and an attribute that's missing isn't sent. `set_ha_state`
@@ -136,7 +145,7 @@ Things worth knowing:
 - `navigate_left` moves forward through the pages (time, media, playlists, and
   light/fan when enabled); `navigate_right` moves back.
 - Swipes need continuous motion and must start clear of arcs and sliders,
-  which take the drag instead (the media page's volume arc runs along its left
+  which take the drag instead (the media page's progress arc runs along its left
   edge). The SDL touchscreen polls every 16ms, like the devices' interrupt-driven
   CST816; at ESPHome's default of 50ms, LVGL never sees a swipe.
 - Saved text settings longer than 254 bytes are lost on `host`: its preferences
