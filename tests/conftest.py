@@ -129,6 +129,8 @@ class Device:
         # firmware reads it from KNOB_API_PORT (tests/host/controls.yaml).
         self.port = free_port()
         self.peak_rss_kb = 0  # the firmware's peak resident memory, over all boots
+        # Regexes for error lines a test expects (expect_errors), which errors() skips.
+        self.expected_errors: list[re.Pattern[str]] = []
         # Entity state the fake HA serves: {(entity_id, attribute or None): state}.
         self.ha_states: dict[tuple[str, str | None], str] = {}
         # Fake HA entities that react to actions (tests/fake_ha.py), by entity id.
@@ -241,7 +243,13 @@ class Device:
         return re.sub(r"\x1b\[[0-9;]*m", "", self.log_path.read_text(errors="replace"))
 
     def errors(self) -> list[str]:
-        return [line for line in self.log().splitlines() if "[E][" in line]
+        """Error lines in the log, apart from those the test expects."""
+        return [line for line in self.log().splitlines() if "[E][" in line
+                and not any(p.search(line) for p in self.expected_errors)]
+
+    def expect_errors(self, *patterns: str) -> None:
+        """Let error lines matching these regexes through the end-of-test check."""
+        self.expected_errors += [re.compile(p) for p in patterns]
 
     # -- Home Assistant side
 

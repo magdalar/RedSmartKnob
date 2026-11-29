@@ -2,7 +2,25 @@
 # Calls handle_media_album_art_display or handle_media_album_art_display_placeholder
 # Script handle_media_album_url exists, but is unexpected.
 
+globals:
+  # Whether sendspin_album_art_current holds the current track's art.
+  - id: sendspin_album_art_valid
+    type: bool
+    initial_value: "false"
+
 script:
+  # Show the current track's art again, e.g. once "Display Album Art" is
+  # turned back on.
+  - id: refresh_album_art
+    then:
+      - if:
+          condition:
+            lambda: 'return id(sendspin_album_art_valid);'
+          then:
+            - script.execute:
+                id: handle_media_album_art_display
+                art_source: sendspin_album_art_current
+
   - id: handle_media_album_url
     parameters:
       url: std::string
@@ -29,17 +47,20 @@ image:
     on_image_clear:
       - lambda: |-
           ESP_LOGI("album_art_sendspin", "Album art cleared.");
+          id(sendspin_album_art_valid) = false;
       - script.execute:
           id: handle_media_album_art_display_placeholder
     on_image_error:
       - lambda: |-
           ESP_LOGI("album_art_sendspin", "Album art download failed!");
+          id(sendspin_album_art_valid) = false;
       - script.execute:
           id: handle_media_album_art_display_placeholder
     on_image_display:
       - logger.log:
           format: "Album art displayed (late by %u ms)"
           args: ["(unsigned) lateness_ms"]
+      - lambda: 'id(sendspin_album_art_valid) = true;'
       - script.execute:
           id: handle_media_album_art_display
           art_source: sendspin_album_art_current
