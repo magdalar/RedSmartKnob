@@ -6,7 +6,7 @@
 #   scripts/test.sh -- -k swipe --update-golden    extra arguments go to pytest
 #   scripts/test.sh -- tests/test_volume.py        just those tests
 #
-# ESPHOME_VERSION picks the ESPHome release (default: the one CI pins), so a
+# ESPHOME_VERSION picks the ESPHome release (default: .esphome-version), so a
 # new release can be tried with e.g. `ESPHOME_VERSION=2026.12.0 scripts/test.sh`.
 # PYTHON is the interpreter that has tests/requirements.txt (default: .venv).
 # TEST_WORKERS is how many tests run at once (default: twice the CPU cores, as
@@ -27,11 +27,16 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-workflow=.github/workflows/publish-firmware.yaml
-ESPHOME_VERSION="${ESPHOME_VERSION:-$(sed -n 's/.*esphome==\([0-9.]*\).*/\1/p' "$workflow")}"
+ESPHOME_VERSION="${ESPHOME_VERSION:-$(tr -d '[:space:]' < .esphome-version)}"
 PYTHON="${PYTHON:-.venv/bin/python}"
 TEST_WORKERS="${TEST_WORKERS:-$(( $(nproc) * 2 ))}"
-esphome() { uvx --quiet --from "esphome==$ESPHOME_VERSION" esphome "$@"; }
+export ESPHOME_VERSION
+# The pinned version with a shared build cache; see scripts/esphome.sh.
+esphome() { "$repo/scripts/esphome.sh" "$@"; }
+repo="$PWD"
+# The tests run a copy of the host firmware, so another worktree rebuilding it
+# in the shared cache can't swap it out mid-run.
+firmware=tests/host/.esphome/knob-host
 
 missing=()
 command -v uvx >/dev/null || missing+=(uv)
@@ -83,7 +88,19 @@ if [ "$devices" -eq 1 ]; then
 fi
 
 echo "== compile host"
-run "compile tests/host/controls.yaml" tests/host compile controls.yaml
+cache="$(esphome --cache-dir)"
+mkdir -p "$cache" "$(dirname "$firmware")"
+(
+  # Hold the cache's lock until the firmware is copied.
+  exec 9>"$cache.lock"
+  flock 9
+  export ESPHOME_CACHE_LOCKED=1
+  failed=()
+  run "compile tests/host/controls.yaml" tests/host compile controls.yaml
+  [ ${#failed[@]} -eq 0 ] || exit 1
+  cp "$cache/build/knob-host/.pioenvs/knob-host/program" "$firmware.new"
+  mv "$firmware.new" "$firmware"
+) || failed+=("compile tests/host/controls.yaml")
 
 if [ ${#failed[@]} -eq 0 ]; then
   echo "== UI tests"

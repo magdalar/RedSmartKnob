@@ -39,8 +39,8 @@ jobs:
           set -euo pipefail
           last="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow publish-firmware.yaml \
             --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""')"
-          # The workflow pins the ESPHome version, so it counts too.
-          paths=(scripts RedSmartKnob devices .github/workflows/publish-firmware.yaml ':(exclude)*.md')
+          # The workflow and the pinned ESPHome version count too.
+          paths=(scripts RedSmartKnob devices .esphome-version .github/workflows/publish-firmware.yaml ':(exclude)*.md')
           if [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
             echo "No earlier successful run to compare with; building."
             echo "should_run=true" >> "$GITHUB_OUTPUT"
@@ -80,7 +80,7 @@ jobs:
           uv venv .venv
           uv pip install --python .venv -r tests/requirements.txt
 
-      # Uses the ESPHome version pinned below in build.
+      # Uses the ESPHome version pinned in .esphome-version.
       - name: Run the tests
         run: ./scripts/test.sh
 
@@ -116,7 +116,7 @@ jobs:
       # Installing ESPHome locally stops ewt-gen from falling back to Docker,
       # which significantly speeds up the build process.
       - name: Install ESPHome
-        run: uv tool install esphome==2026.11.1
+        run: uv tool install "esphome==$(tr -d '[:space:]' < .esphome-version)"
 
       - name: Compute firmware version
         id: version

@@ -23,21 +23,25 @@ media knobs. README.md covers what it does, the tools, and how to build.
 
 ## Building and checking changes
 
-- Use the ESPHome version pinned in the workflow:
-  `uv tool install esphome==<version>`. Check what's installed with
-  `esphome version` before building.
+- Run ESPHome as `scripts/esphome.sh <args>` (from any directory): it uses the
+  version pinned in `.esphome-version`, through `uvx`, and the shared build cache
+  below. `ESPHOME_VERSION=<version>` tries another release.
 - Always validate and build the `*.dev.yaml` configs. The non-dev configs fetch
   packages from `github.com/magdalar/RedSmartKnob` `main`, so they ignore local
   edits. A dev config needs `secrets.yaml` next to it (copy
   `secrets.yaml.example`; `api_encryption_key` must be valid base64, e.g.
   `openssl rand -base64 32`). `secrets.yaml` and `.esphome/` are gitignored.
-- For each device a change touches, run `esphome config <dev.yaml>` (seconds),
-  then `esphome compile <dev.yaml>` for both modes (sendspin and controls),
+- For each device a change touches, run `scripts/esphome.sh config <dev.yaml>`
+  (seconds), then `scripts/esphome.sh compile <dev.yaml>` for both modes (sendspin and controls),
   since `enable_sendspin` switches which files are included. A change in
   `RedSmartKnob/` affects every device.
-- A cold compile takes ~5 minutes and ~3.5 GB (toolchain in `~/.cache/esphome`,
-  build in the device's `.esphome/`); incremental builds are much faster.
-  `rm -rf devices/*/.esphome` when done to reclaim space.
+- A cold compile takes ~5 minutes; incremental builds are much faster. The
+  toolchain is in `~/.cache/esphome`, and builds (~1 GB per device config) in
+  `~/.cache/red-smart-knob/esphome/<version>/`, shared by every worktree and
+  session, so don't delete them when done. One lock per version makes
+  concurrent builds take turns. Running the pinned version removes caches of
+  older versions (set `ESPHOME_KEEP_CACHES=1` when bisecting or comparing
+  versions); caches of newer, trial versions stay until you delete them.
 - There's no hardware here: flashing (`esphome run`) and on-device testing are
   the user's. Say which builds you ran and what still needs testing on a device.
 
@@ -45,7 +49,7 @@ media knobs. README.md covers what it does, the tools, and how to build.
 
 - Commit messages: one plain sentence in the imperative, no prefix
   (`Update to esphome 2026.10.2`, `Increase default brightness to 80%`).
-- ESPHome upgrades change the pinned version in the workflow (and
+- ESPHome upgrades change the pinned version in `.esphome-version` (and
   `min_version` in `RedSmartKnob/esphome.yaml` if new features need it). When
   an upstream PR pulled in via `external_components` lands in a release, drop
   the override in the same or a following commit and say which release it

@@ -61,4 +61,4 @@ async def test_rejected_setting_is_not_saved(device: Device, setting: str, value
     device.client.text_command(device.entities[other].key, other_value)
     await device.wait_for_restart(timeout=10)
     await device.wait_for_state(other, other_value)
-    assert device.state_of(setting) == old
+    await device.wait_for_state(setting, old)  # not "bogus"

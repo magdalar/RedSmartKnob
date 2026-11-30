@@ -74,6 +74,10 @@ scripts/test.sh -- -k restart -x     # arguments after -- go to pytest
 .venv/bin/python -m pytest tests -n 8   # tests only, with the firmware already built
 ```
 
+The firmware is built in the shared cache (`scripts/esphome.sh`), and
+`scripts/test.sh` copies it to `tests/host/.esphome/knob-host`, which the tests
+run, so a build in another worktree can't change it under a running suite.
+
 Tests run in parallel (pytest-xdist): `scripts/test.sh` uses twice the CPU
 cores by default, since the tests mostly wait; `TEST_WORKERS=0` runs them one
 at a time. Each firmware gets its own API port (the fixtures pick a free one
@@ -158,6 +162,16 @@ Things worth knowing:
   which take the drag instead (the media page's progress arc runs along its left
   edge). The SDL touchscreen polls every 16ms, like the devices' interrupt-driven
   CST816; at ESPHome's default of 50ms, LVGL never sees a swipe.
+- The touchscreen only sees the pointer as it is when the firmware's main loop
+  polls it, and under load one LVGL redraw can stall that loop for most of a
+  second: a whole swipe could pass unseen, or a tap read as a long press. So
+  `device.press()`, `device.release()`, `tap()` and `swipe()` wait for the
+  firmware's log to show each touch and release (`Touch at`, `Touch released`;
+  the release line is host-only), and hold still at each end until the loop has
+  caught up (`device.caught_up()`, an API round trip). The host build sets
+  LVGL's `long_press_time` to 10s; the app has no long-press actions. Wait for
+  a state (`wait_for_state`, `knob_to_page()`) rather than a fixed time where
+  the firmware reports one.
 - Saved text settings longer than 254 bytes are lost on `host`: its preferences
   file stores each entry's length in one byte (ESPHome 2026.11.1), and a
   template text with the default `max_length: 255` needs 256, so

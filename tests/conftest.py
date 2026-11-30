@@ -48,8 +48,8 @@ MAX_CHANGED_FRACTION = 0.002
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--firmware",
-        default=str(TESTS_DIR / "host/.esphome/build/knob-host/.pioenvs/knob-host/program"),
-        help="host firmware binary built from tests/host/controls.yaml",
+        default=str(TESTS_DIR / "host/.esphome/knob-host"),
+        help="host firmware built from tests/host/controls.yaml (scripts/test.sh copies it here)",
     )
     parser.addoption(
         "--update-golden",
@@ -321,22 +321,78 @@ class Device:
         await wait_for(lambda: self.state_of(object_id) == value, timeout,
                        lambda: f"{object_id} == {value!r} (is {self.state_of(object_id)!r})")
 
+    async def knob_to_page(self, page: str) -> None:
+        """Turn the knob forward, a step at a time, until `page` is shown.
+
+        Each step waits for the page to change rather than for a set time: under
+        load a change can take longer, and a second step would overshoot.
+        """
+        for _ in range(6):
+            current = self.state_of("current_page")
+            if current == page:
+                return
+            await self.call("test_knob_left")
+            await wait_for(lambda: self.state_of("current_page") != current, 5,
+                           lambda: f"the page to change from {current}")
+        await self.wait_for_state("current_page", page)
+
     # -- screen
 
-    async def tap(self, x: int, y: int, hold: float = 0.15) -> None:
+    async def caught_up(self) -> None:
+        """Wait until the firmware's main loop has run a little past now.
+
+        Each round trip to the API is answered from the main loop, which also
+        polls the touchscreen (16 ms) and runs LVGL's input reads (30 ms). Under
+        load one LVGL redraw can stall that loop for most of a second.
+        """
+        if self.client is None:  # no API connection to sync with
+            await asyncio.sleep(0.1)
+            return
+        for _ in range(2):
+            await asyncio.sleep(0.04)
+            await self.client.device_info()
+
+    def _log_count(self, text: str) -> int:
+        return self.log().count(text)
+
+    async def press(self, x: int, y: int) -> None:
+        """Touch the screen and wait until the firmware has read the touch.
+
+        The host touchscreen only sees the pointer as it is when the main loop
+        polls it. If the loop stalls (one LVGL redraw under load can take most
+        of a second), a press, a whole swipe or a release can come and go
+        unseen; so each step waits for the firmware's log to show it.
+        """
+        seen = self._log_count("Touch at (")
         self.x.press(x, y)
-        await asyncio.sleep(hold)
+        await wait_for(lambda: self._log_count("Touch at (") > seen, 10,
+                       f"the firmware to see the touch at ({x}, {y})")
+
+    async def release(self) -> None:
+        """Lift the finger, once LVGL has read where it is, and wait for the firmware to see it."""
+        await self.caught_up()
+        seen = self._log_count("Touch released")
         self.x.release()
+        await wait_for(lambda: self._log_count("Touch released") > seen, 10,
+                       "the firmware to see the release")
+
+    async def tap(self, x: int, y: int, hold: float = 0.15) -> None:
+        """A tap. The host build has no long press (tests/host/controls.yaml),
+        so a hold that a stalled loop stretches still clicks."""
+        await self.press(x, y)
+        await asyncio.sleep(hold)
+        await self.release()
 
     async def swipe(self, start: tuple[int, int], end: tuple[int, int],
                     duration: float = 0.3, steps: int = 60) -> None:
         """Drag with continuous motion; LVGL drops a gesture if a read sees no movement."""
-        self.x.press(*start)
+        await self.press(*start)
+        await self.caught_up()
         for i in range(1, steps + 1):
             await asyncio.sleep(duration / steps)
             self.x.move(start[0] + (end[0] - start[0]) * i // steps,
                         start[1] + (end[1] - start[1]) * i // steps)
-        self.x.release()
+        await self.release()
 
     async def settle(self, seconds: float = 1.0) -> None:
         """Let LVGL finish animations and redraw."""

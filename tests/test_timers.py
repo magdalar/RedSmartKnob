@@ -21,8 +21,10 @@ async def test_setting_change_reboots_after_delay(device: Device) -> None:
     device.client.text_command(device.entities["music_assistant_media_player_entity"].key,
                                "media_player.kitchen")
     start = time.monotonic()
-    await device.wait_for_restart(timeout=REBOOT_DELAY + 5)
-    assert REBOOT_DELAY <= time.monotonic() - start < REBOOT_DELAY + 3
+    await device.wait_for_restart(timeout=REBOOT_DELAY + 12)
+    # Loose at the top: a loaded machine can add seconds, and it only needs to
+    # be far from the 60 s the devices wait.
+    assert REBOOT_DELAY <= time.monotonic() - start < REBOOT_DELAY + 10
 
 
 async def test_music_sleep_timer_pauses_playback(device: Device) -> None:
