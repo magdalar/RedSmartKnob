@@ -94,6 +94,10 @@ lvgl:
     slider:
       gesture_bubble: true
       press_lock: false
+      # The track: the font colour, faint (colours in compute_and_apply_theme).
+      bg_opa: 25%
+      knob:
+        border_width: 2
     arc:
       gesture_bubble: true
       press_lock: false
@@ -341,14 +345,18 @@ script:
       - lvgl.theme.update:
           label:
             text_color: !lambda 'return lv_color_hex(id(palette_font));'
+          # The slider sits on the page, which is tinted with the accent, so
+          # it's drawn in the font colour, which keeps its contrast with the
+          # page; the knob keeps the accent inside a font-coloured ring.
           slider:
-            bg_color: !lambda 'return lv_color_hex(id(palette_accent_dark));'
+            bg_color: !lambda 'return lv_color_hex(id(palette_font));'
             indicator:
-              bg_color: !lambda 'return lv_color_hex(id(palette_accent));'
+              bg_color: !lambda 'return lv_color_hex(id(palette_font));'
               user_1:
                 bg_color: !lambda 'return lv_color_hex(id(palette_warning));'
             knob:
               bg_color: !lambda 'return lv_color_hex(id(palette_accent));'
+              border_color: !lambda 'return lv_color_hex(id(palette_font));'
               user_1:
                 bg_color: !lambda 'return lv_color_hex(id(palette_warning));'
           arc:

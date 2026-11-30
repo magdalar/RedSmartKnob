@@ -3,7 +3,8 @@
 A bright accent (perceived luminance over 0.6) gives a light theme, anything
 else a dark one (compute_and_apply_theme in RedSmartKnob/lvgl.yaml). The
 goldens show each view in both, so a widget that doesn't follow shows up in
-review; the contrast check holds every label to WCAG's 3:1 for large text.
+review; the contrast check holds every label to WCAG's 3:1 for large text,
+and the volume slider's filled part to 3:1 against the page and the track.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 import pytest
 
 from conftest import Device
-from contrast import AA_LARGE, text_contrast
+from contrast import AA_LARGE, slider_contrast, text_contrast
 from fake_ha import FakeFan, FakeLight, FakeMediaPlayer
 
 pytestmark = pytest.mark.asyncio
@@ -74,4 +75,8 @@ async def test_theme(device: Device, check_screen, theme: str) -> None:
             ratio = text_contrast(screen, box)
             if ratio < AA_LARGE:
                 low.append(f"{view} {name}: {ratio:.1f}")
+        if view == "popup":
+            for name, ratio in zip(("slider vs page", "slider vs track"), slider_contrast(screen)):
+                if ratio < AA_LARGE:
+                    low.append(f"popup {name}: {ratio:.1f}")
     assert not low, f"text below {AA_LARGE}:1 in the {theme} theme: {', '.join(low)}"

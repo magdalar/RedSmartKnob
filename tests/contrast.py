@@ -51,3 +51,22 @@ def text_contrast(image: Image.Image, box: tuple[int, int, int, int]) -> float:
     """Estimated contrast ratio of the text in `box` against its background."""
     text, background = text_colours(image, box)
     return contrast_ratio(text, background)
+
+
+# The controls popup's volume slider at 50%: a point on the filled part, one on
+# the empty track, and the page just above it.
+SLIDER_FILLED = (110, 270)
+SLIDER_TRACK = (250, 270)
+SLIDER_PAGE = (110, 256)
+
+
+def slider_contrast(image: Image.Image) -> tuple[float, float]:
+    """(filled part vs page, filled part vs empty track) for the volume slider.
+
+    WCAG asks 3:1 for the parts of a control needed to read it: here, the
+    filled part against both what's around it.
+    """
+    image = image.convert("RGB")
+    filled = image.getpixel(SLIDER_FILLED)
+    return (contrast_ratio(filled, image.getpixel(SLIDER_PAGE)),
+            contrast_ratio(filled, image.getpixel(SLIDER_TRACK)))
