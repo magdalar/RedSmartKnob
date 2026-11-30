@@ -8,7 +8,7 @@ import time
 import pytest
 
 from conftest import Device
-from fake_ha import FakeMediaPlayer
+from fake_ha import FakeMediaPlayer, Track
 
 pytestmark = pytest.mark.asyncio
 
@@ -35,3 +35,109 @@ async def test_music_sleep_timer_pauses_playback(device: Device) -> None:
     await device.wait_for_action("media_player.media_pause", timeout=SLEEP_TIMER_MINUTE + 4)
     assert SLEEP_TIMER_MINUTE <= time.monotonic() - start < SLEEP_TIMER_MINUTE + 2
     assert player.state == "paused"
+
+
+# The screen and idle timeouts stay real-time; the shortest screen timeout is 15 s.
+SCREEN_TIMEOUT = 15
+
+
+async def set_number(device: Device, object_id: str, value: float) -> None:
+    device.client.number_command(device.entities[object_id].key, value)
+    await device.wait_for_state(object_id, value)
+
+
+@pytest.mark.parametrize("idle_timeout", [2, 4])
+async def test_idle_timeout_returns_to_idle_page(device: Device, idle_timeout: int) -> None:
+    await set_number(device, "idle_timeout_delay", idle_timeout)
+    await device.knob_to_page("playlists")
+    start = time.monotonic()  # the last knob step restarted the idle timer
+    await device.wait_for_state("current_page", "time", timeout=idle_timeout + 4)
+    assert idle_timeout - 0.5 <= time.monotonic() - start < idle_timeout + 3
+
+
+async def test_idle_timeout_closes_popup(device: Device) -> None:
+    await set_number(device, "idle_timeout_delay", 2)
+    await device.knob_to_page("media")
+    await device.tap(180, 180)
+    await device.wait_for_state("currently_active_popup", "media_controls")
+    await device.wait_for_state("currently_active_popup", "none", timeout=6)
+    await device.wait_for_state("current_page", "time")
+
+
+async def screen_times_out(device: Device) -> None:
+    await set_number(device, "screen_timeout_delay", SCREEN_TIMEOUT)
+    start = time.monotonic()
+    await device.wait_for_state("display_backlight", False, timeout=SCREEN_TIMEOUT + 5)
+    assert SCREEN_TIMEOUT - 0.5 <= time.monotonic() - start < SCREEN_TIMEOUT + 4
+
+
+async def test_screen_timeout_and_touch_wake(device: Device) -> None:
+    await device.settle(1)
+    assert device.state_of("display_backlight") is True
+    await screen_times_out(device)
+
+    # A tap wakes the screen, and doesn't press what it landed on: on the
+    # time page, a tap opens the controls popup.
+    await device.tap(180, 180)
+    await device.wait_for_state("display_backlight", True)
+    await device.settle(1)
+    assert device.state_of("currently_active_popup") == "none"
+
+    # Once awake, taps work as usual.
+    await device.tap(180, 180)
+    await device.wait_for_state("currently_active_popup", "media_controls")
+
+
+async def test_knob_wakes_screen(device: Device) -> None:
+    await device.settle(1)
+    await screen_times_out(device)
+    await device.call("test_knob_left")
+    await device.wait_for_state("display_backlight", True)
+
+
+async def test_audiobook_sleep_timer_pauses_playback(device: Device) -> None:
+    book = Track("Chapter 1", "Author", "Book", 3600, "library://audiobook/7")
+    player = device.add_ha_entity(FakeMediaPlayer(tracks=[book], playing=True))
+    await device.wait_for_state("current_media_type", "audiobook")
+    await set_number(device, "sleep_timer__music_auto-pause_after", 0)
+    await set_number(device, "sleep_timer__audibook_auto-pause_after", 1)
+    await device.wait_for_action("media_player.media_pause", timeout=SLEEP_TIMER_MINUTE + 4)
+    assert player.state == "paused"
+
+
+async def test_music_sleep_timer_leaves_audiobooks_alone(device: Device) -> None:
+    book = Track("Chapter 1", "Author", "Book", 3600, "library://audiobook/7")
+    player = device.add_ha_entity(FakeMediaPlayer(tracks=[book], playing=True))
+    await device.wait_for_state("current_media_type", "audiobook")
+    await set_number(device, "sleep_timer__music_auto-pause_after", 1)
+    await device.settle(SLEEP_TIMER_MINUTE + 2)
+    assert device.actions_named("media_player.media_pause") == []
+    assert player.state == "playing"
+
+
+async def test_pausing_cancels_sleep_timer(device: Device) -> None:
+    player = device.add_ha_entity(FakeMediaPlayer(playing=True))
+    await device.settle(1)
+    await set_number(device, "sleep_timer__music_auto-pause_after", 3)
+    await device.settle(1)
+    player.handle("media_player.media_pause", {})  # paused from another app
+    device.publish(player)
+    await device.settle(3 * SLEEP_TIMER_MINUTE + 1)
+    assert device.actions_named("media_player.media_pause") == []
+
+
+async def test_changes_while_screen_off_show_on_wake(device: Device, check_screen) -> None:
+    # LVGL is paused while the screen is off; what changed meanwhile must be
+    # drawn once it wakes. By then the idle timeout has gone to the idle page,
+    # the media page while playing. Same view and masks as test_media's skip test.
+    player = device.add_ha_entity(FakeMediaPlayer(playing=True))
+    await device.settle(1)
+    await screen_times_out(device)
+    player.handle("media_player.media_next_track", {})
+    device.publish(player)
+    await device.settle(1)
+    await device.tap(180, 180)
+    await device.wait_for_state("display_backlight", True)
+    await device.settle(1)
+    assert device.state_of("current_page") == "media"
+    check_screen("media_track2_media", masks=((138, 318, 250, 338), (0, 120, 50, 320)))

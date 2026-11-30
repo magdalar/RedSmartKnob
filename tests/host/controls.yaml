@@ -68,6 +68,7 @@ touchscreen:
         - binary_sensor.template.publish:
             id: touch_input
             state: OFF
+        - script.execute: resume_ui  # the screen may have been off
 
 binary_sensor:
   - platform: template

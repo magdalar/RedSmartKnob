@@ -137,15 +137,33 @@ script:
   - id: standby_screen_activity
     mode: restart
     then:
+      - script.execute: resume_ui
       - light.turn_on: back_light
       - delay: !lambda |-
           return (uint32_t) (id(screen_timeout_seconds).state * 1000.0f);
       - light.turn_off: back_light
+      - lvgl.pause:
 
   - id: screen_off
     then:
       - script.stop: standby_screen_activity
       - light.turn_off: back_light
+      - lvgl.pause:
+
+  # LVGL is paused while the screen is off. Resume it, unless a finger is on
+  # the screen: LVGL would take the touch that woke the screen as a press on
+  # whatever is under it. The touchscreen's on_release runs this again, so
+  # LVGL only ever sees the finger lifted.
+  - id: resume_ui
+    then:
+      - if:
+          condition:
+            and:
+              - lvgl.is_paused:
+              - binary_sensor.is_off: touch_input
+          then:
+            - lvgl.resume:
+            - lvgl.widget.redraw:
 
   - id: reset_idle_timer
     mode: restart
