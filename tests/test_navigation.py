@@ -31,6 +31,7 @@ async def go_to(device: Device, page: str) -> None:
 
 async def test_knob_cycles_through_pages(device: Device) -> None:
     # Turning left steps forward, right steps back. Light/fan is off by default.
+    # (Each turn also brings up the arc menu briefly; see test_menu.py.)
     await device.settle(1)
     for page in ("media", "playlists", "time"):
         await device.call("test_knob_left")

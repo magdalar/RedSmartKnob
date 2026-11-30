@@ -1,4 +1,7 @@
-"""The arc menu popup: swipe down on a page, pick a page with the knob or a tap."""
+"""The arc menu popup: swipe down on a page, pick a page with the knob or a tap.
+
+Turning the knob on a page also brings it up briefly (menu_peek_ms, 500ms here).
+"""
 
 from __future__ import annotations
 
@@ -114,6 +117,53 @@ async def test_menu_closes_when_idle(device: Device) -> None:
     await device.wait_for_state("idle_timeout_delay", 2.0)
     await open_menu(device)
     await device.wait_for_state("currently_active_popup", "none", timeout=6)
+    assert device.state_of("current_page") == "time"
+
+
+async def test_knob_brings_menu_up_briefly(device: Device) -> None:
+    await device.settle(1)
+    await device.call("test_knob_left")
+    await device.wait_for_state("currently_active_popup", "menu")
+    assert device.state_of("menu_selection") == "media"
+    assert device.state_of("current_page") == "media"  # the page changes at once
+    await device.wait_for_state("currently_active_popup", "none", timeout=2)
+    assert device.state_of("current_page") == "media"
+
+
+async def test_knob_keeps_turning_while_menu_is_up(device: Device) -> None:
+    await device.settle(1)
+    turns = [("test_knob_left", "media"), ("test_knob_left", "playlists"),
+             ("test_knob_left", "time"), ("test_knob_right", "playlists")]
+    for turn, page in turns:
+        await device.call(turn)
+        await device.wait_for_state("menu_selection", page)
+        assert device.state_of("currently_active_popup") == "menu"
+        assert device.state_of("current_page") == page
+    await device.wait_for_state("currently_active_popup", "none", timeout=2)
+    assert device.state_of("current_page") == "playlists"
+
+
+@pytest.mark.parametrize("close", ["swipe", "tap"])
+async def test_closing_knob_menu_keeps_new_page(device: Device, close: str) -> None:
+    await device.settle(1)
+    await device.call("test_knob_left")
+    await device.wait_for_state("currently_active_popup", "menu")
+    if close == "swipe":
+        await device.swipe(*SWIPE_UP)
+    else:
+        await device.tap(*CENTER)
+    await device.wait_for_state("currently_active_popup", "none")
+    assert device.state_of("current_page") == "media"
+
+
+async def test_swiped_menu_stays_up_while_knob_turns(device: Device) -> None:
+    # Only the knob's own menu closes by itself; one opened by a swipe waits.
+    await device.settle(1)
+    await open_menu(device)
+    await device.call("test_knob_left")
+    await device.wait_for_state("menu_selection", "media")
+    await device.settle(1.5)
+    assert device.state_of("currently_active_popup") == "menu"
     assert device.state_of("current_page") == "time"
 
 

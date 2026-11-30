@@ -40,15 +40,17 @@ and `Device.connect_ha()`, as when HA restarts; mark a test
 gets a fresh API connection, so `subscriptions`, `actions` and entity states
 start empty; `Device.boots` counts boots.
 
-`host/controls.yaml` shortens two waits so tests don't sit through them: the
+`host/controls.yaml` shortens three waits so tests don't sit through them: the
 reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s
-on the devices), and a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`).
+on the devices), a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`), and
+the arc menu that turning the knob brings up closes after 0.5s
+(`menu_peek_ms`, 1.5s on the devices).
 The screen and idle timeouts are left as on the devices; set them low in a test
 that needs them.
 
 `host/controls.yaml` also defines API actions for tests: `test_knob_left` and
-`test_knob_right` (`device.call("test_knob_left")`) run the scripts the rotary
-encoder runs.
+`test_knob_right` (`device.call("test_knob_left")`) run the script the rotary
+encoder runs (`knob_turn`).
 
 Any test fails if the firmware exits unexpectedly or logs an error (`[E]`).
 A test that causes errors on purpose (a failed download, say) lists them with
@@ -156,8 +158,11 @@ Things worth knowing:
 - HA formats attributes before sending them: booleans as `on`/`off`, lists as
   `(255, 0, 0)`, and an attribute that's missing isn't sent. `set_ha_state`
   does the same (`fake_ha.ha_format`).
-- `navigate_left` moves forward through the pages (time, media, playlists, and
-  light/fan when enabled); `navigate_right` moves back.
+- `test_knob_left` and a swipe left move forward through the pages (time,
+  media, playlists, and light/fan when enabled); `test_knob_right` and a swipe
+  right move back. A knob turn also brings up the arc menu for `menu_peek_ms`,
+  so wait for `currently_active_popup` to be `none` before swiping
+  (`Device.knob_to_page()` does).
 - Swipes need continuous motion and must start clear of arcs and sliders,
   which take the drag instead (the media page's progress arc runs along its left
   edge). The SDL touchscreen polls every 16ms, like the devices' interrupt-driven

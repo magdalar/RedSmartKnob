@@ -35,9 +35,13 @@ sensor:
             condition:
               lambda: 'return id(rotary_encoder_diff) > 0;'
             then:
-              - script.execute: navigate_right
+              - script.execute:
+                  id: knob_turn
+                  delta: -1
             else:
-              - script.execute: navigate_left
+              - script.execute:
+                  id: knob_turn
+                  delta: 1
         # Original behavior: seek within song.
         #- lambda: |-
         #    static int last = 0;

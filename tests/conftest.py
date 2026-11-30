@@ -325,16 +325,19 @@ class Device:
         """Turn the knob forward, a step at a time, until `page` is shown.
 
         Each step waits for the page to change rather than for a set time: under
-        load a change can take longer, and a second step would overshoot.
+        load a change can take longer, and a second step would overshoot. Then
+        it waits for the arc menu that turning the knob brings up to close
+        (`menu_peek_ms`), so the page itself takes the next touch.
         """
         for _ in range(6):
             current = self.state_of("current_page")
             if current == page:
-                return
+                break
             await self.call("test_knob_left")
             await wait_for(lambda: self.state_of("current_page") != current, 5,
                            lambda: f"the page to change from {current}")
         await self.wait_for_state("current_page", page)
+        await self.wait_for_state("currently_active_popup", "none")
 
     # -- screen
 

@@ -17,6 +17,10 @@ globals:
   - id: menu_selected
     type: int
     initial_value: '0'
+  # Whether the knob brought the menu up (see knob_turn), not a swipe.
+  - id: menu_peek
+    type: bool
+    initial_value: 'false'
 
 esphome:
   on_boot:
@@ -231,6 +235,8 @@ script:
             anim = LV_SCR_LOAD_ANIM_MOVE_TOP;
           } else if (direction == "DOWN") {
             anim = LV_SCR_LOAD_ANIM_MOVE_BOTTOM;
+          } else if (direction == "FADE") {
+            anim = LV_SCR_LOAD_ANIM_FADE_IN;
           }
 
           // 2. Map the string target to your actual LVGL page IDs
@@ -251,9 +257,14 @@ script:
             lv_scr_load_anim(page_ptr, anim, 150, 0, false);
           }
 
-  # The knob and page swipes. With the menu open, the knob moves its
-  # selection; with another popup open, it closes the popup.
-  - id: navigate_left
+  # The knob (devices/*/device/rotary_knob.yaml): `delta` is +1 for the next
+  # page, -1 for the previous one. On a page, it changes page and brings up
+  # the arc menu briefly, showing where you are; while that's up, further turns
+  # keep changing page. In a menu opened by a swipe, it only moves the
+  # selection. With another popup open, it closes the popup.
+  - id: knob_turn
+    parameters:
+      delta: int
     then:
       - script.execute: haptic_pulse
       - if:
@@ -262,60 +273,84 @@ script:
           then:
             - script.execute:
                 id: menu_move
-                delta: 1
+                delta: !lambda 'return delta;'
           else:
             - if:
                 condition:
                   lambda: 'return id(active_popup_enum).current_option() != "none";'
                 then:
-                  - script.execute:
-                      id: hide_popups
+                  - script.execute: hide_popups
                 else:
+                  - lambda: |-
+                      id(menu_items) = id(ui_pages);
+                      const auto &items = id(menu_items);
+                      const int n = std::min<int>(items.size(), ${menu_max_items});
+                      auto it = std::find(items.begin(), items.end(), id(current_page_enum).current_option());
+                      const int current = (it != items.end()) ? std::distance(items.begin(), it) : 0;
+                      id(menu_selected) = ((current + delta) % n + n) % n;
+                      id(menu_peek) = true;
+                  - select.set:
+                      id: current_page_enum
+                      option: !lambda 'return id(menu_items)[id(menu_selected)];'
+                  - script.execute: menu_render
+                  - select.set:
+                      id: active_popup_enum
+                      option: "menu"
+                  - script.execute: reset_idle_timer
                   - script.execute:
-                      id: navigate_to_animated
-                      direction: "LEFT"
-                      target: !lambda |-
-                        const std::string& current = id(current_page_enum).current_option();
-                        const std::vector<std::string>& pages = id(ui_pages); // Grab the global array
+                      id: internal_navigate_to_animated
+                      target: "menu"
+                      direction: "FADE"
+                  - script.execute: menu_peek_timer
 
-                        // Find current page index
-                        auto it = std::find(pages.begin(), pages.end(), current);
-                        int idx = (it != pages.end()) ? std::distance(pages.begin(), it) : 0;
+  # Page swipes. With a popup open, they close it.
+  - id: navigate_left
+    then:
+      - script.execute: haptic_pulse
+      - if:
+          condition:
+            lambda: 'return id(active_popup_enum).current_option() != "none";'
+          then:
+            - script.execute:
+                id: hide_popups
+          else:
+            - script.execute:
+                id: navigate_to_animated
+                direction: "LEFT"
+                target: !lambda |-
+                  const std::string& current = id(current_page_enum).current_option();
+                  const std::vector<std::string>& pages = id(ui_pages); // Grab the global array
 
-                        // Move Left (Next) and wrap around
-                        return pages[(idx + 1) % pages.size()];
+                  // Find current page index
+                  auto it = std::find(pages.begin(), pages.end(), current);
+                  int idx = (it != pages.end()) ? std::distance(pages.begin(), it) : 0;
+
+                  // Move Left (Next) and wrap around
+                  return pages[(idx + 1) % pages.size()];
 
   - id: navigate_right
     then:
       - script.execute: haptic_pulse
       - if:
           condition:
-            lambda: 'return id(active_popup_enum).current_option() == "menu";'
+            lambda: 'return id(active_popup_enum).current_option() != "none";'
           then:
             - script.execute:
-                id: menu_move
-                delta: -1
+                id: hide_popups
           else:
-            - if:
-                condition:
-                  lambda: 'return id(active_popup_enum).current_option() != "none";'
-                then:
-                  - script.execute:
-                      id: hide_popups
-                else:
-                  - script.execute:
-                      id: navigate_to_animated
-                      direction: "RIGHT"
-                      target: !lambda |-
-                        const std::string& current = id(current_page_enum).current_option();
-                        const std::vector<std::string>& pages = id(ui_pages); // Grab the global array
+            - script.execute:
+                id: navigate_to_animated
+                direction: "RIGHT"
+                target: !lambda |-
+                  const std::string& current = id(current_page_enum).current_option();
+                  const std::vector<std::string>& pages = id(ui_pages); // Grab the global array
 
-                        // Find current page index
-                        auto it = std::find(pages.begin(), pages.end(), current);
-                        int idx = (it != pages.end()) ? std::distance(pages.begin(), it) : 0;
+                  // Find current page index
+                  auto it = std::find(pages.begin(), pages.end(), current);
+                  int idx = (it != pages.end()) ? std::distance(pages.begin(), it) : 0;
 
-                        // Move Right (Previous) and wrap around
-                        return pages[(idx - 1 + pages.size()) % pages.size()];
+                  // Move Right (Previous) and wrap around
+                  return pages[(idx - 1 + pages.size()) % pages.size()];
 
   - id: navigate_left_swipe
     then:
@@ -356,6 +391,7 @@ script:
           const auto &items = id(menu_items);
           auto it = std::find(items.begin(), items.end(), id(current_page_enum).current_option());
           id(menu_selected) = (it != items.end()) ? std::distance(items.begin(), it) : 0;
+          id(menu_peek) = false;
       - script.execute: menu_render
       - select.set:
           id: active_popup_enum
@@ -427,6 +463,7 @@ script:
               (selected >= 0 && selected < n) ? items[selected] : "");
 
   # Move the menu's selection by `delta` items (the knob), wrapping around.
+  # When the knob brought the menu up, the page follows the selection.
   - id: menu_move
     parameters:
       delta: int
@@ -434,8 +471,27 @@ script:
       - lambda: |-
           const int n = std::min<int>(id(menu_items).size(), ${menu_max_items});
           if (n > 0) id(menu_selected) = ((id(menu_selected) + delta) % n + n) % n;
+      - if:
+          condition:
+            lambda: 'return id(menu_peek);'
+          then:
+            - select.set:
+                id: current_page_enum
+                option: !lambda 'return id(menu_items)[id(menu_selected)];'
+            - script.execute: menu_peek_timer
       - script.execute: menu_render
       - script.execute: reset_idle_timer
+
+  # Close the menu the knob brought up once the knob has been still a while.
+  - id: menu_peek_timer
+    mode: restart
+    then:
+      - delay: ${menu_peek_ms}ms
+      - if:
+          condition:
+            lambda: 'return id(menu_peek) && id(active_popup_enum).current_option() == "menu";'
+          then:
+            - script.execute: hide_popups
 
   # Open the menu's item at `index` and close the menu.
   - id: menu_choose
@@ -451,11 +507,13 @@ script:
                 target: !lambda 'return id(menu_items)[index];'
                 direction: "UP"
 
-  # Close the open popup: the menu goes back up, other popups back down.
+  # Close the open popup: the menu goes back up (or fades, if the knob
+  # brought it up), other popups back down.
   - id: hide_popups
     then:
       - script.execute:
           id: navigate_to_animated
           target: !lambda 'return id(current_page_enum).current_option();'
           direction: !lambda |-
-            return id(active_popup_enum).current_option() == "menu" ? "UP" : "DOWN";
+            if (id(active_popup_enum).current_option() != "menu") return "DOWN";
+            return id(menu_peek) ? "FADE" : "UP";
