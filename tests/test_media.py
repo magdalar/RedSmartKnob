@@ -98,3 +98,10 @@ async def test_media_type_follows_content_id(device: Device, content_id: str,
     track = Track("Title", "Artist", "Album", 600, content_id)
     device.add_ha_entity(FakeMediaPlayer(tracks=[track], playing=True))
     await device.wait_for_state("current_media_type", media_type)
+
+
+async def test_paused_on_connect_shows_position(device: Device, check_screen) -> None:
+    # Connecting to a paused player shows where it's paused, not 00:00 / 99:99.
+    device.add_ha_entity(FakeMediaPlayer(playing=False, position=42))
+    await device.settle(1.5)
+    check_screen("media_paused_on_connect_time", masks=MASKS["time"][:1])

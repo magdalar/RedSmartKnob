@@ -142,6 +142,7 @@ sensor:
       - lambda: |-
           ESP_LOGD("mediaplayer", "Position sync: %.1f", x);
           id(local_track_position) = x;
+      - script.execute: show_media_progress
 
   # Add media duration sensor for better seeking
   - platform: homeassistant
@@ -153,8 +154,22 @@ sensor:
       - lambda: |-
           ESP_LOGD("mediaplayer", "Track duration updated: %.1f", x);
           id(local_track_duration) = x;
+      - script.execute: show_media_progress
 
 script:
+  # Show the counted position, if it and the duration make sense. Runs on every
+  # position or duration from HA, so a paused track shows its place too, not
+  # only a playing one (the 1s interval below).
+  - id: show_media_progress
+    then:
+      - lambda: |-
+          const float position = id(local_track_position);
+          const float duration = id(local_track_duration);
+          if (std::isfinite(position) && std::isfinite(duration)
+              && position >= 0 && duration > 0) {
+            id(handle_media_progress)->execute(position, duration);
+          }
+
   # This is called by actions_media.yaml on_boot to apply preference_media_player_entity
   - id: set_mediaplayer_entity_id
     parameters:
@@ -282,11 +297,7 @@ interval:
       - lambda: |-
           if (id(music_state).state == "playing") {
             id(local_track_position) += 1.0;
-
-            if (id(local_track_duration) > 0) {
-              id(handle_media_progress)->execute(
-                id(local_track_position), id(local_track_duration));
-            }
+            id(show_media_progress)->execute();
           }
 
 # vim: set tabstop=2 shiftwidth=2 expandtab:
