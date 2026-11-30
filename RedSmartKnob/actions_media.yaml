@@ -6,6 +6,37 @@
 # The `set_media_*` scripts are used to send commands to the media player.
 
 globals:
+  # Track, artist or album as the labels show it: one line, at most 80 bytes,
+  # not cut inside a UTF-8 character. Music Assistant sends an audiobook's
+  # description as its album: whole paragraphs, with line breaks that would
+  # otherwise stack lines over the rest of the page.
+  - id: media_label_text
+    type: std::function<std::string(const std::string &)>
+    initial_value: |-
+      [](const std::string &in) {
+        constexpr size_t MAX_BYTES = 80;
+        std::string out;
+        bool pending_space = false;
+        for (char c : in) {
+          if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
+            pending_space = !out.empty();
+            continue;
+          }
+          if (pending_space) {
+            out += ' ';
+            pending_space = false;
+          }
+          out += c;
+          if (out.size() > MAX_BYTES + 3) break;  // enough to find a character boundary
+        }
+        if (out.size() > MAX_BYTES) {
+          size_t n = MAX_BYTES;
+          while (n > 0 && (static_cast<unsigned char>(out[n]) & 0xC0) == 0x80) n--;
+          out.resize(n);
+        }
+        return out;
+      }
+
   - id: current_volume
     type: float
     initial_value: '0.5'  # Default fallback volume
@@ -408,9 +439,9 @@ script:
             - controls_track_name_label
             - time_track_name_label
           text: !lambda |-
-            return track_name.substr(0, 80);
+            return id(media_label_text)(track_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, track_name.substr(0, 80).length() * 200);
+            return std::max<int>(8000, id(media_label_text)(track_name).length() * 200);
 
   - id: handle_media_artist_changed
     parameters:
@@ -424,9 +455,9 @@ script:
             - controls_track_artist_label
             - time_track_artist_label
           text: !lambda |-
-            return artist_name.substr(0, 80);
+            return id(media_label_text)(artist_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, artist_name.substr(0, 80).length() * 200);
+            return std::max<int>(8000, id(media_label_text)(artist_name).length() * 200);
 
   - id: handle_media_album_changed
     parameters:
@@ -440,9 +471,9 @@ script:
             - controls_track_album_label
             - time_track_album_label
           text: !lambda |-
-            return album_name.substr(0, 80);
+            return id(media_label_text)(album_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, album_name.substr(0, 80).length() * 200);
+            return std::max<int>(8000, id(media_label_text)(album_name).length() * 200);
 
   - id: handle_playlist_shuffle
     parameters:

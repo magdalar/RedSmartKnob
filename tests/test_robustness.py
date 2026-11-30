@@ -135,6 +135,34 @@ async def test_track_over_an_hour(device: Device, check_screen) -> None:
     check_screen("odd_over_an_hour", masks=TIME_MASKS)
 
 
+BOOK_TITLE = "The Extraordinarily Long and Winding Chronicles, Book Three: The Return"
+BOOK_DESCRIPTION = (
+    "Book Three.\n\nOur heroes return to the city of their birth, where nothing is as "
+    "they left it.\r\n\tNarrated by Someone Famous. Unabridged.\n" * 40)
+
+
+async def test_audiobook_title_and_description(device: Device, check_screen) -> None:
+    # Music Assistant sends an audiobook's full title as the track and its
+    # description (paragraphs, line breaks and all) as the album. Both scroll
+    # on one line each; nothing may spill over the rest of the page.
+    now = [1000.0]
+    book = Track(BOOK_TITLE, "An Author", BOOK_DESCRIPTION, 36000, "library://audiobook/7")
+    player = device.add_ha_entity(FakeMediaPlayer(
+        tracks=[book], playing=True, position=754, clock=lambda: now[0]))
+    await device.wait_for_state("current_media_type", "audiobook")
+    await device.settle(1)
+    player.handle("media_player.media_pause", {})  # hold the position still
+    device.publish(player)
+    await device.settle(1.5)
+    # Masked: the date and clock, and the two scrolling rows.
+    check_screen("odd_audiobook_time",
+                 masks=TIME_MASKS + ((0, 264, 360, 294), (0, 295, 360, 313)))
+    await device.tap(180, 180)
+    await device.wait_for_state("currently_active_popup", "media_controls")
+    await device.settle(1)
+    check_screen("odd_audiobook_popup", masks=((0, 82, 360, 113), (0, 114, 360, 131)))
+
+
 # ---------------------------------------------------------------- load
 
 
