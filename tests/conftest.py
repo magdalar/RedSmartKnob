@@ -72,8 +72,10 @@ class XServer:
     def __init__(self) -> None:
         read_fd, write_fd = os.pipe()
         self.proc = subprocess.Popen(
+            # -noreset: by default Xvfb resets when its last client leaves,
+            # and a SIGTERM that lands during that reset can go unheard.
             ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", f"{SCREEN[0]}x{SCREEN[1]}x24",
-             "-nolisten", "tcp"],
+             "-nolisten", "tcp", "-noreset"],
             pass_fds=[write_fd],
             stderr=subprocess.DEVNULL,
         )
@@ -106,7 +108,11 @@ class XServer:
     def close(self) -> None:
         self.conn.close()
         self.proc.terminate()
-        self.proc.wait(timeout=10)
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:  # a slow display shouldn't fail a passed test
+            self.proc.kill()
+            self.proc.wait(timeout=5)
 
 
 # ---------------------------------------------------------------------- device
