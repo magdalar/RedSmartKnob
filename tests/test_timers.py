@@ -146,3 +146,17 @@ async def test_changes_while_screen_off_show_on_wake(device: Device, check_scree
     await device.settle(1)
     assert device.state_of("current_page") == "time"
     check_screen("media_track2_time", masks=((30, 20, 330, 135), (138, 318, 250, 338)))
+
+
+async def test_backlight_switched_from_ha(device: Device) -> None:
+    # The backlight's own on/off pauses and resumes the UI, however it's switched.
+    await device.settle(1)
+    key = device.entities["display_backlight"].key
+    device.client.light_command(key, state=False)
+    await device.wait_for_state("display_backlight", False)
+    await device.settle(0.5)
+    device.client.light_command(key, state=True)
+    await device.wait_for_state("display_backlight", True)
+    await device.settle(0.5)
+    await device.tap(180, 180)  # the UI runs again: the tap opens the popup
+    await device.wait_for_state("currently_active_popup", "media_controls")

@@ -87,6 +87,15 @@ light:
     output: backlight_out
     name: "Display Backlight"
     restore_mode: ALWAYS_ON
+    # As on the devices (devices/*/device/display.yaml). on_turn_off fires once
+    # the fade ends, so a long fade would leave the UI taking touches meanwhile.
+    default_transition_length: 30ms
+    on_turn_off:
+      then:
+        - lvgl.pause:
+    on_turn_on:
+      then:
+        - script.execute: resume_ui
 
 lvgl:
   displays:
