@@ -58,6 +58,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Run @pytest.mark.long tests first: started last, they'd hold up the end of a run."""
+    items.sort(key=lambda item: item.get_closest_marker("long") is None)
+
+
 # --------------------------------------------------------------------------- X
 
 

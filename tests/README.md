@@ -38,7 +38,9 @@ also come and go while the firmware keeps running: `Device.disconnect_ha()`
 and `Device.connect_ha()`, as when HA restarts; mark a test
 `@pytest.mark.no_ha` to boot the device with HA absent. Each boot
 gets a fresh API connection, so `subscriptions`, `actions` and entity states
-start empty; `Device.boots` counts boots.
+start empty; `Device.boots` counts boots. Mark a test that runs much longer than the rest
+(like the memory soak in `test_robustness.py`) `@pytest.mark.long`: those run
+first, so a parallel run doesn't end waiting on one.
 
 `host/controls.yaml` shortens some waits so tests don't sit through them: the
 reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s

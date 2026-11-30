@@ -81,6 +81,9 @@ text:
           id(slow_trigger_reboot_sequence)->execute();
 
 esphome:
+  includes:
+    # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
+    - include/media_label_text.h
   on_boot:
     # HA sensors setup runs at AFTER_CONNECTION (100). So long as we run after
     # DATA (600), we should be good.
@@ -138,6 +141,7 @@ script:
       duration_secs: float
     then:
       - lambda: |-
+          constexpr int ICON_GAP = 6;  // px between the play/pause icon and the position
           if (position_secs == id(last_posted_position_secs)
               && duration_secs == id(last_posted_duration_secs)) {
             return;
@@ -177,10 +181,18 @@ script:
                      pos_min, pos_sec, dur_min, dur_sec);
           }
 
-          // Push the formatted string to the LVGL label
-          lv_label_set_text(id(overlay_track_time_label), buffer);
-          lv_label_set_text(id(controls_track_time_label), buffer);
-          lv_label_set_text(id(time_track_time_label), buffer);
+          // Push the formatted string to the LVGL label, and keep each view's
+          // play/pause icon just left of it: h:mm:ss is wider than mm:ss.
+          const std::pair<lv_obj_t *, lv_obj_t *> labels[] = {
+            {id(overlay_track_time_label), id(overlay_play_pause_indicator_label)},
+            {id(controls_track_time_label), id(controls_play_pause_indicator_label)},
+            {id(time_track_time_label), id(time_play_pause_indicator_label)},
+          };
+          for (const auto &[label, icon] : labels) {
+            lv_label_set_text(label, buffer);
+            lv_obj_update_layout(label);
+            lv_obj_align_to(icon, label, LV_ALIGN_OUT_LEFT_MID, -ICON_GAP, 0);
+          }
 
   - id: handle_media_playing
     then:
@@ -399,9 +411,9 @@ script:
             - controls_track_name_label
             - time_track_name_label
           text: !lambda |-
-            return track_name.substr(0, 80);
+            return media_label_text(track_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, track_name.substr(0, 80).length() * 200);
+            return std::max<int>(8000, media_label_text(track_name).length() * 200);
 
   - id: handle_media_artist_changed
     parameters:
@@ -415,9 +427,9 @@ script:
             - controls_track_artist_label
             - time_track_artist_label
           text: !lambda |-
-            return artist_name.substr(0, 80);
+            return media_label_text(artist_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, artist_name.substr(0, 80).length() * 200);
+            return std::max<int>(8000, media_label_text(artist_name).length() * 200);
 
   - id: handle_media_album_changed
     parameters:
@@ -431,9 +443,9 @@ script:
             - controls_track_album_label
             - time_track_album_label
           text: !lambda |-
-            return album_name.substr(0, 80);
+            return media_label_text(album_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, album_name.substr(0, 80).length() * 200);
+            return std::max<int>(8000, media_label_text(album_name).length() * 200);
 
   - id: handle_playlist_shuffle
     parameters:
