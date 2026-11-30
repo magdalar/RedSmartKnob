@@ -1,6 +1,7 @@
 """The arc menu popup: swipe down on a page, pick a page with the knob or a tap.
 
-Turning the knob on a page also brings it up briefly (menu_peek_ms, 500ms here).
+Turning the knob or swiping sideways on a page also brings it up briefly
+(menu_peek_ms: 700ms on the devices, 500ms here).
 """
 
 from __future__ import annotations
@@ -153,6 +154,22 @@ async def test_closing_knob_menu_keeps_new_page(device: Device, close: str) -> N
     else:
         await device.tap(*CENTER)
     await device.wait_for_state("currently_active_popup", "none")
+    assert device.state_of("current_page") == "media"
+
+
+async def test_side_swipe_brings_menu_up_briefly(device: Device) -> None:
+    await device.settle(1)
+    await device.swipe(*SWIPE_LEFT)
+    await device.wait_for_state("currently_active_popup", "menu")
+    assert device.state_of("menu_selection") == "media"
+    assert device.state_of("current_page") == "media"
+    # A second swipe while it's up steps on, as the knob does.
+    await device.swipe(*SWIPE_LEFT)
+    await device.wait_for_state("menu_selection", "playlists")
+    assert device.state_of("current_page") == "playlists"
+    await device.swipe(*SWIPE_RIGHT)
+    await device.wait_for_state("menu_selection", "media")
+    await device.wait_for_state("currently_active_popup", "none", timeout=2)
     assert device.state_of("current_page") == "media"
 
 

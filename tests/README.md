@@ -43,8 +43,8 @@ start empty; `Device.boots` counts boots.
 `host/controls.yaml` shortens three waits so tests don't sit through them: the
 reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s
 on the devices), a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`), and
-the arc menu that turning the knob brings up closes after 0.5s
-(`menu_peek_ms`, 1.5s on the devices).
+the arc menu that a knob turn or side swipe brings up closes after 0.5s
+(`menu_peek_ms`, 0.7s on the devices).
 The screen and idle timeouts are left as on the devices; set them low in a test
 that needs them.
 
@@ -160,9 +160,10 @@ Things worth knowing:
   does the same (`fake_ha.ha_format`).
 - `test_knob_left` and a swipe left move forward through the pages (time,
   media, playlists, and light/fan when enabled); `test_knob_right` and a swipe
-  right move back. A knob turn also brings up the arc menu for `menu_peek_ms`,
-  so wait for `currently_active_popup` to be `none` before swiping
-  (`Device.knob_to_page()` does).
+  right move back. Each also brings up the arc menu for `menu_peek_ms`, so
+  wait for `currently_active_popup` to be `none` before the next touch
+  (`Device.knob_to_page()` does). While it's up, further turns and side swipes
+  keep changing page.
 - Swipes need continuous motion and must start clear of arcs and sliders,
   which take the drag instead (the media page's progress arc runs along its left
   edge). The SDL touchscreen polls every 16ms, like the devices' interrupt-driven

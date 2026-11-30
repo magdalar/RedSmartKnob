@@ -3,7 +3,11 @@
 # A ring of segments, one per page in `ui_pages`, with the selected one's icon
 # and name in the middle. Swipe down on a page opens it; the knob moves the
 # selection; tapping a segment opens that page, tapping the middle opens the
-# selected one; any swipe closes it. The scripts behind it (show_menu_popup,
+# selected one; any swipe closes it.
+#
+# A knob turn or side swipe on a page also brings it up briefly (page_step in
+# ui_loop.yaml) to show where you are; then further turns and side swipes
+# keep changing page, and it closes itself after menu_peek_ms. The scripts behind it (show_menu_popup,
 # menu_render, menu_move, menu_choose) are in ui_loop.yaml.
 #
 # The widgets are fixed slots (menu_seg_N / menu_icon_N, up to
@@ -67,10 +71,30 @@ lvgl:
       styles: rsk_page_bg
       on_swipe_left:
         - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
-        - script.execute: hide_popups
+        # In the menu a page step brought up, side swipes keep stepping page.
+        - if:
+            condition:
+              lambda: 'return id(menu_peek);'
+            then:
+              - script.execute: haptic_pulse
+              - script.execute:
+                  id: menu_move
+                  delta: 1
+            else:
+              - script.execute: hide_popups
       on_swipe_right:
         - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
-        - script.execute: hide_popups
+        # In the menu a page step brought up, side swipes keep stepping page.
+        - if:
+            condition:
+              lambda: 'return id(menu_peek);'
+            then:
+              - script.execute: haptic_pulse
+              - script.execute:
+                  id: menu_move
+                  delta: -1
+            else:
+              - script.execute: hide_popups
       on_swipe_up:
         - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
         - script.execute: hide_popups
