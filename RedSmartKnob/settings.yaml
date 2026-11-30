@@ -8,7 +8,7 @@ number:
     optimistic: true
     restore_value: true
     mode: box
-    min_value: ${screen_timeout_min}
+    min_value: ${screen_timeout_secs_min}
     max_value: 3600
     step: 5
     initial_value: 60

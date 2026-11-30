@@ -9,7 +9,7 @@ substitutions:
   # Shorter waits, so tests don't sit through them (defaults in main.yaml).
   reboot_request_delay: 3s
   sleep_timer_minute_ms: "1000"
-  screen_timeout_min: "2"
+  screen_timeout_secs_min: "2"
   repo_base_uri: "../../RedSmartKnob"
 
   dev_has_battery: "false"

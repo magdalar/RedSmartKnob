@@ -43,9 +43,9 @@ start empty; `Device.boots` counts boots.
 `host/controls.yaml` shortens some waits so tests don't sit through them: the
 reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s
 on the devices), a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`), and
-the "Screen timeout delay" setting goes down to 2s (`screen_timeout_min`, 10s
-on the devices). The screen and idle timeouts themselves are as on the devices;
-set them low in a test that needs them.
+the "Screen timeout delay" setting goes down to 2s (`screen_timeout_secs_min`,
+10s on the devices). The screen and idle timeouts themselves are as on the
+devices; set them low in a test that needs them.
 
 `host/controls.yaml` also defines API actions for tests: `test_knob_left` and
 `test_knob_right` (`device.call("test_knob_left")`) run the scripts the rotary

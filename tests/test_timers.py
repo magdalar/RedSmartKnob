@@ -38,7 +38,7 @@ async def test_music_sleep_timer_pauses_playback(device: Device) -> None:
 
 
 # The screen and idle timeouts are real-time; the host build lowers the
-# shortest screen timeout to 2 s (screen_timeout_min, 10 s on the devices).
+# shortest screen timeout to 2 s (screen_timeout_secs_min, 10 s on the devices).
 SCREEN_TIMEOUT = 3
 
 
