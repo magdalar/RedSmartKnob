@@ -37,8 +37,9 @@ async def test_music_sleep_timer_pauses_playback(device: Device) -> None:
     assert player.state == "paused"
 
 
-# The screen and idle timeouts stay real-time; the shortest screen timeout is 15 s.
-SCREEN_TIMEOUT = 15
+# The screen and idle timeouts are real-time; the host build lowers the
+# shortest screen timeout to 2 s (screen_timeout_min, 10 s on the devices).
+SCREEN_TIMEOUT = 3
 
 
 async def set_number(device: Device, object_id: str, value: float) -> None:
@@ -89,10 +90,15 @@ async def test_screen_timeout_and_touch_wake(device: Device) -> None:
 
 
 async def test_knob_wakes_screen(device: Device) -> None:
+    # The first turn only wakes the screen; the next one changes page.
     await device.settle(1)
     await screen_times_out(device)
     await device.call("test_knob_left")
     await device.wait_for_state("display_backlight", True)
+    await device.settle(1)
+    assert device.state_of("current_page") == "time"
+    await device.call("test_knob_left")
+    await device.wait_for_state("current_page", "media")
 
 
 async def test_audiobook_sleep_timer_pauses_playback(device: Device) -> None:
@@ -128,8 +134,7 @@ async def test_pausing_cancels_sleep_timer(device: Device) -> None:
 
 async def test_changes_while_screen_off_show_on_wake(device: Device, check_screen) -> None:
     # LVGL is paused while the screen is off; what changed meanwhile must be
-    # drawn once it wakes. By then the idle timeout has gone to the idle page,
-    # the media page while playing. Same view and masks as test_media's skip test.
+    # drawn once it wakes. Same view and masks as test_media's skip test.
     player = device.add_ha_entity(FakeMediaPlayer(playing=True))
     await device.settle(1)
     await screen_times_out(device)
@@ -139,5 +144,5 @@ async def test_changes_while_screen_off_show_on_wake(device: Device, check_scree
     await device.tap(180, 180)
     await device.wait_for_state("display_backlight", True)
     await device.settle(1)
-    assert device.state_of("current_page") == "media"
-    check_screen("media_track2_media", masks=((138, 318, 250, 338), (0, 120, 50, 320)))
+    assert device.state_of("current_page") == "time"
+    check_screen("media_track2_time", masks=((30, 20, 330, 135), (138, 318, 250, 338)))

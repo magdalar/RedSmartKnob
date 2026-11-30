@@ -251,6 +251,34 @@ script:
             lv_scr_load_anim(page_ptr, anim, 150, 0, false);
           }
 
+  # The knob. A turn while the screen is off (or fading out) only wakes it;
+  # otherwise it navigates like any other input.
+  - id: knob_turn_left
+    then:
+      - if:
+          condition:
+            # Its target state: light.is_off looks at the output, which is
+            # still on while the backlight fades out.
+            lambda: 'return !id(back_light).remote_values.is_on();'
+          then:
+            - script.execute: haptic_pulse
+            - script.execute: reset_idle_timer
+          else:
+            - script.execute: navigate_left
+
+  - id: knob_turn_right
+    then:
+      - if:
+          condition:
+            # Its target state: light.is_off looks at the output, which is
+            # still on while the backlight fades out.
+            lambda: 'return !id(back_light).remote_values.is_on();'
+          then:
+            - script.execute: haptic_pulse
+            - script.execute: reset_idle_timer
+          else:
+            - script.execute: navigate_right
+
   - id: navigate_left
     then:
       - script.execute: haptic_pulse

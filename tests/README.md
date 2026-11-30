@@ -40,15 +40,16 @@ and `Device.connect_ha()`, as when HA restarts; mark a test
 gets a fresh API connection, so `subscriptions`, `actions` and entity states
 start empty; `Device.boots` counts boots.
 
-`host/controls.yaml` shortens two waits so tests don't sit through them: the
+`host/controls.yaml` shortens some waits so tests don't sit through them: the
 reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s
-on the devices), and a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`).
-The screen and idle timeouts are left as on the devices; set them low in a test
-that needs them.
+on the devices), a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`), and
+the "Screen timeout delay" setting goes down to 2s (`screen_timeout_min`, 10s
+on the devices). The screen and idle timeouts themselves are as on the devices;
+set them low in a test that needs them.
 
 `host/controls.yaml` also defines API actions for tests: `test_knob_left` and
 `test_knob_right` (`device.call("test_knob_left")`) run the scripts the rotary
-encoder runs.
+encoder runs (`knob_turn_left` / `knob_turn_right`).
 
 Any test fails if the firmware exits unexpectedly or logs an error (`[E]`).
 A test that causes errors on purpose (a failed download, say) lists them with

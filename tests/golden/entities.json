@@ -260,7 +260,7 @@
     "entity_category": "CONFIG",
     "icon": "mdi:timer-outline",
     "max_value": 3600.0,
-    "min_value": 15.0,
+    "min_value": 2.0,
     "mode": "BOX",
     "name": "Screen timeout delay",
     "step": 5.0,
