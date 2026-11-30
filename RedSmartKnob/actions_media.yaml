@@ -82,8 +82,8 @@ text:
 
 esphome:
   includes:
-    # Beside this file; ESPHome looks there from 2026.9.0 (min_version).
-    - media_label_text.h
+    # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
+    - include/media_label_text.h
   on_boot:
     # HA sensors setup runs at AFTER_CONNECTION (100). So long as we run after
     # DATA (600), we should be good.
