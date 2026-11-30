@@ -12,12 +12,26 @@
 
 substitutions:
   menu_max_items: "6"
-  menu_ring_size: "352"     # outer diameter
-  menu_ring_width: "52"
+  # The ring runs to the edge of the (round) screen, covering the background
+  # image's rim: the rim is slightly off-centre and unevenly shaded, so a ring
+  # inside it never quite lines up.
+  menu_ring_size: "360"     # outer diameter
+  menu_ring_offset: "0"
+  menu_ring_width: "56"
   menu_segment_gap: "4"     # degrees between segments
+  menu_tap_slop: "20"       # px a tap may move and still count as one
+
+globals:
+  # Where the last press on the menu started (see on_click).
+  - id: menu_press_x
+    type: int
+  - id: menu_press_y
+    type: int
 
 .menu_segment: &menu_segment
   align: CENTER
+  x: ${menu_ring_offset}
+  y: ${menu_ring_offset}
   width: ${menu_ring_size}
   height: ${menu_ring_size}
   hidden: true
@@ -63,6 +77,12 @@ lvgl:
       on_swipe_down:
         - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
         - script.execute: hide_popups
+      on_press:
+        - lambda: |-
+            lv_point_t p;
+            lv_indev_get_point(lv_indev_get_act(), &p);
+            id(menu_press_x) = p.x;
+            id(menu_press_y) = p.y;
       on_click:
         - lambda: |-
             // Which segment was tapped? The middle means the selected one.
@@ -70,8 +90,11 @@ lvgl:
             if (n == 0) return;
             lv_point_t p;
             lv_indev_get_point(lv_indev_get_act(), &p);
-            const float dx = p.x - ${screenwidth} / 2.0f;
-            const float dy = p.y - ${screenheight} / 2.0f;
+            // A swipe that closes the menu can also end in a click; that's not a tap.
+            if (abs(p.x - id(menu_press_x)) > ${menu_tap_slop} ||
+                abs(p.y - id(menu_press_y)) > ${menu_tap_slop}) return;
+            const float dx = p.x - (${screenwidth} / 2.0f + ${menu_ring_offset} / 2.0f);
+            const float dy = p.y - (${screenheight} / 2.0f + ${menu_ring_offset} / 2.0f);
             const float inner = ${menu_ring_size} / 2.0f - ${menu_ring_width};
             int index = id(menu_selected);
             if (sqrtf(dx * dx + dy * dy) >= inner) {
