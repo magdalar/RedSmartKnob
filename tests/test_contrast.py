@@ -6,7 +6,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from conftest import Device
-from contrast import AA_LARGE, contrast_ratio, text_contrast
+from contrast import AA_LARGE, contrast_ratio, slider_contrast, text_contrast
 from fake_ha import FakeMediaPlayer
 
 
@@ -50,3 +50,5 @@ async def test_track_titles_are_readable(device: Device) -> None:
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.settle(1)
     assert text_contrast(device.x.screenshot(), (110, 85, 250, 112)) >= AA_LARGE  # controls popup
+    # The volume slider, in the default theme (the colour tests cover others).
+    assert min(slider_contrast(device.x.screenshot())) >= AA_LARGE
