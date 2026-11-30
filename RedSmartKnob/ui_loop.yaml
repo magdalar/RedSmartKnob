@@ -147,6 +147,23 @@ script:
       - script.stop: standby_screen_activity
       - light.turn_off: back_light
 
+  # Each device's backlight pauses LVGL when it turns off (on_turn_off) and
+  # runs this when it turns on (on_turn_on), however that happens: a timeout,
+  # a touch, the knob, or HA. Resume LVGL, unless a finger is on the screen:
+  # LVGL would take the touch that woke the screen as a press on whatever is
+  # under it. The touchscreen's on_release runs this again, so LVGL only ever
+  # sees the finger lifted.
+  - id: resume_ui
+    then:
+      - if:
+          condition:
+            and:
+              - lvgl.is_paused:
+              - binary_sensor.is_off: touch_input
+          then:
+            - lvgl.resume:
+            - lvgl.widget.redraw:
+
   - id: reset_idle_timer
     mode: restart
     then:
@@ -232,6 +249,34 @@ script:
             // Target Page Pointer, Animation Type, Duration (ms), Delay (ms), Auto-Delete (false)
             lv_scr_load_anim(page_ptr, anim, 150, 0, false);
           }
+
+  # The knob. A turn while the screen is off (or fading out) only wakes it;
+  # otherwise it navigates like any other input.
+  - id: knob_turn_left
+    then:
+      - if:
+          condition:
+            # Its target state: light.is_off looks at the output, which is
+            # still on while the backlight fades out.
+            lambda: 'return !id(back_light).remote_values.is_on();'
+          then:
+            - script.execute: haptic_pulse
+            - script.execute: reset_idle_timer
+          else:
+            - script.execute: navigate_left
+
+  - id: knob_turn_right
+    then:
+      - if:
+          condition:
+            # Its target state: light.is_off looks at the output, which is
+            # still on while the backlight fades out.
+            lambda: 'return !id(back_light).remote_values.is_on();'
+          then:
+            - script.execute: haptic_pulse
+            - script.execute: reset_idle_timer
+          else:
+            - script.execute: navigate_right
 
   - id: navigate_left
     then:
