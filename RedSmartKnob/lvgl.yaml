@@ -48,9 +48,11 @@ lvgl:
       bg_image_recolor_opa: 55%
       bg_image_recolor: ${theme_accent_dark_color}
 
+    # Caption bands over album art: opaque enough that the secondary text keeps
+    # WCAG's 4.5:1 over any cover, black or white, in light and dark themes.
     - id: rsk_opacity_bg
       bg_color: ${theme_bg_color}
-      bg_opa: 55%
+      bg_opa: 75%
 
     - id: rsk_font_color
       text_color: ${theme_font_color}
