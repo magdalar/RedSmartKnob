@@ -63,6 +63,8 @@ touchscreen:
         - script.execute: reset_idle_timer
     on_release:
       then:
+        # Not on the devices: the tests wait for it (Device.release()).
+        - logger.log: "Touch released"
         - binary_sensor.template.publish:
             id: touch_input
             state: OFF
@@ -88,7 +90,12 @@ lvgl:
   displays:
     - main_display
   touchscreens:
-    - my_touchscreen
+    - touchscreen_id: my_touchscreen
+      # Under load one LVGL redraw can stall the main loop for most of a
+      # second, and a tap that the stall stretches past 400 ms reads as a long
+      # press, which doesn't click. The app has no long-press actions, so treat
+      # any press as a click (see Device.press() in tests/conftest.py).
+      long_press_time: 10s
 
 packages:
   app_main: !include ../../RedSmartKnob/main.yaml

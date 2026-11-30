@@ -37,9 +37,10 @@ async def test_ha_disconnect_and_reconnect(device: Device) -> None:
     await device.settle(0.5)
     assert not same(status_icon(device), connected_icon), "the status icon didn't change"
 
-    # The UI still works offline, and the controls don't try to reach HA.
+    # The controls still work offline, and don't try to reach HA.
     await device.tap(180, 180)
-    await device.settle(0.5)
+    # Offline, the API can't say when the popup is up; allow for a slow redraw.
+    await device.settle(2)
     await device.tap(180, 198)  # play/pause in the controls popup
     await device.settle(0.5)
     assert "set_media_play_pause triggered." in device.log()

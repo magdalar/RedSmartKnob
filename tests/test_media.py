@@ -28,12 +28,7 @@ async def show(device: Device, view: str) -> None:
         await device.wait_for_state("currently_active_popup", "none")
         await device.settle(0.6)
     page = "time" if view in ("time", "popup") else "media"
-    for _ in range(4):
-        if device.state_of("current_page") == page:
-            break
-        await device.call("test_knob_left")
-        await device.settle(0.6)
-    await device.wait_for_state("current_page", page)
+    await device.knob_to_page(page)
     if view == "popup":
         await device.tap(180, 180)
         await device.wait_for_state("currently_active_popup", "media_controls")
