@@ -13,6 +13,8 @@ media knobs. README.md covers what it does, the tools, and how to build.
   `script_stubs.yaml` holds empty scripts that devices `!extend` for their
   hardware. `repo_base_uri` says where images come from (GitHub `main` unless
   a config overrides it, as the dev configs do).
+  `include/` holds C++ helpers for the lambdas, pulled in with `esphome:
+  includes:` relative to the YAML that uses them (needs ESPHome ≥ 2026.9.0).
 - `devices/<vendor-model>/`: one directory per supported device.
   `device/*.yaml` is the hardware (display, audio, knob, ...), pulled together by
   `device/packages.yaml`. The top-level `<name>.{sendspin,controls}.yaml` are the
