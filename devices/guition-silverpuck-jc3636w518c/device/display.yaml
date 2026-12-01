@@ -30,6 +30,7 @@ touchscreen:
         - binary_sensor.template.publish:
             id: touch_input
             state: OFF
+        - script.execute: resume_ui  # the screen may have been off
 
 # SPI configuration for the display
 spi:
@@ -68,7 +69,8 @@ light:
             show_snow: true
     on_turn_on:
       then:
-        - lvgl.resume:
+        # Not lvgl.resume: it waits for a waking touch to lift (ui_loop.yaml).
+        - script.execute: resume_ui
 
 lvgl:
   displays:

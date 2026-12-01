@@ -5,12 +5,15 @@ substitutions:
 
   # How long the knob waits after an entity setting changes before it reboots,
   # and how long a sleep-timer "minute" lasts. Only the host test build
-  # (tests/host/controls.yaml) shortens these.
+  # (tests/host/controls.yaml) shortens these, and screen_timeout_secs_min below.
   reboot_request_delay: 60s
   sleep_timer_minute_ms: "60000"
   # How long the arc menu stays up, showing where you are, after the last knob
   # turn or side swipe that changed page.
   menu_peek_ms: "700"
+  # The shortest "Screen timeout delay" the setting allows, in seconds. The
+  # host test build lowers it.
+  screen_timeout_secs_min: "10"
 
   # Your weather entity in Home Assistant. You can configure it via HA.
   weather: weather.not_set_yet

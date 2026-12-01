@@ -38,15 +38,18 @@ also come and go while the firmware keeps running: `Device.disconnect_ha()`
 and `Device.connect_ha()`, as when HA restarts; mark a test
 `@pytest.mark.no_ha` to boot the device with HA absent. Each boot
 gets a fresh API connection, so `subscriptions`, `actions` and entity states
-start empty; `Device.boots` counts boots.
+start empty; `Device.boots` counts boots. Mark a test that runs much longer than the rest
+(like the memory soak in `test_robustness.py`) `@pytest.mark.long`: those run
+first, so a parallel run doesn't end waiting on one.
 
-`host/controls.yaml` shortens three waits so tests don't sit through them: the
+`host/controls.yaml` shortens some waits so tests don't sit through them: the
 reboot after an entity setting changes takes 3s (`reboot_request_delay`, 60s
-on the devices), a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`), and
-the arc menu that a knob turn or side swipe brings up closes after 0.5s
-(`menu_peek_ms`, 0.7s on the devices).
-The screen and idle timeouts are left as on the devices; set them low in a test
-that needs them.
+on the devices), a sleep-timer minute lasts 1s (`sleep_timer_minute_ms`), the
+"Screen timeout delay" setting goes down to 2s (`screen_timeout_secs_min`,
+10s on the devices), and the arc menu that a knob turn or side swipe brings up
+closes after 0.5s (`menu_peek_ms`, 0.7s on the devices). The screen and idle
+timeouts themselves are as on the devices; set them low in a test that needs
+them.
 
 `host/controls.yaml` also defines API actions for tests: `test_knob_left` and
 `test_knob_right` (`device.call("test_knob_left")`) run the script the rotary

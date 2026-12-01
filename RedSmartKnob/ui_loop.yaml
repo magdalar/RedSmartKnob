@@ -169,6 +169,23 @@ script:
       - script.stop: standby_screen_activity
       - light.turn_off: back_light
 
+  # Each device's backlight pauses LVGL when it turns off (on_turn_off) and
+  # runs this when it turns on (on_turn_on), however that happens: a timeout,
+  # a touch, the knob, or HA. Resume LVGL, unless a finger is on the screen:
+  # LVGL would take the touch that woke the screen as a press on whatever is
+  # under it. The touchscreen's on_release runs this again, so LVGL only ever
+  # sees the finger lifted.
+  - id: resume_ui
+    then:
+      - if:
+          condition:
+            and:
+              - lvgl.is_paused:
+              - binary_sensor.is_off: touch_input
+          then:
+            - lvgl.resume:
+            - lvgl.widget.redraw:
+
   - id: reset_idle_timer
     mode: restart
     then:
@@ -261,10 +278,10 @@ script:
           }
 
   # The knob (devices/*/device/rotary_knob.yaml): `delta` is +1 for the next
-  # page, -1 for the previous one. On a page, it steps page (page_step). In a
-  # menu opened by a swipe down, it only moves the selection; in the menu a
-  # step brought up, it keeps stepping page. With another popup open, it
-  # closes the popup.
+  # page, -1 for the previous one. A turn while the screen is off (or fading
+  # out) only wakes it. On a page, it steps page (page_step). In a menu opened
+  # by a swipe down, it only moves the selection; in the menu a step brought
+  # up, it keeps stepping page. With another popup open, it closes the popup.
   - id: knob_turn
     parameters:
       delta: int
@@ -272,22 +289,30 @@ script:
       - script.execute: haptic_pulse
       - if:
           condition:
-            lambda: 'return id(active_popup_enum).current_option() == "menu";'
+            # Its target state: light.is_off looks at the output, which is
+            # still on while the backlight fades out.
+            lambda: 'return !id(back_light).remote_values.is_on();'
           then:
-            - script.execute:
-                id: menu_move
-                delta: !lambda 'return delta;'
+            - script.execute: reset_idle_timer
           else:
             - if:
                 condition:
-                  lambda: 'return id(active_popup_enum).current_option() != "none";'
+                  lambda: 'return id(active_popup_enum).current_option() == "menu";'
                 then:
-                  - script.execute: hide_popups
-                else:
                   - script.execute:
-                      id: page_step
+                      id: menu_move
                       delta: !lambda 'return delta;'
-                      direction: "FADE"
+                else:
+                  - if:
+                      condition:
+                        lambda: 'return id(active_popup_enum).current_option() != "none";'
+                      then:
+                        - script.execute: hide_popups
+                      else:
+                        - script.execute:
+                            id: page_step
+                            delta: !lambda 'return delta;'
+                            direction: "FADE"
 
   # Page swipes (left: next, right: previous). With a popup open, they close it.
   - id: navigate_left

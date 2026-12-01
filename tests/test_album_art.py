@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from conftest import Device
+from contrast import AA_NORMAL, text_contrast
 from fake_ha import FakeMediaPlayer, Track
-from image_server import NAMED_COLOURS, ImageServer
+from image_server import NAMED_COLOURS, ImageServer, colour_for
 
 pytestmark = pytest.mark.asyncio
 
@@ -142,3 +143,25 @@ async def test_display_album_art_off_after_restart(device: Device,
     await show_media_page(device)
     assert image_server.requests == []
     assert shows_no_art(device)
+
+
+# The media page's labels (as in test_colours.py), over the cover's lower third.
+MEDIA_LABELS = {"artist": (140, 244, 222, 263), "album": (148, 295, 212, 312),
+                "position": (135, 316, 225, 334)}
+
+
+@pytest.mark.parametrize("cover", ["000000", "ffffff"])
+@pytest.mark.parametrize("accent", [(1.0, 1.0, 1.0), (0.2, 0.3, 0.9)], ids=["light", "dark"])
+async def test_labels_readable_over_any_cover(device: Device, image_server: ImageServer,
+                                              cover: str, accent: tuple[float, float, float]) -> None:
+    """The caption band keeps 4.5:1 for the small labels over the darkest and lightest art."""
+    device.add_ha_entity(FakeMediaPlayer(tracks=[track("t", image_server.url(cover))], playing=True))
+    device.client.light_command(device.entities["theme_accent_color"].key, state=True,
+                                rgb=accent, brightness=1.0, color_brightness=1.0)
+    await device.settle(2)
+    await show_media_page(device)
+    screen = device.x.screenshot()
+    assert close_to(screen.getpixel(COVER_POINTS[0]), colour_for(cover))
+    low = {name: round(ratio, 1) for name, box in MEDIA_LABELS.items()
+           if (ratio := text_contrast(screen, box)) < AA_NORMAL}
+    assert not low

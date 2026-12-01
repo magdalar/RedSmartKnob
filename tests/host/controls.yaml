@@ -10,6 +10,7 @@ substitutions:
   reboot_request_delay: 3s
   sleep_timer_minute_ms: "1000"
   menu_peek_ms: "500"
+  screen_timeout_secs_min: "2"
   repo_base_uri: "../../RedSmartKnob"
 
   dev_has_battery: "false"
@@ -69,6 +70,7 @@ touchscreen:
         - binary_sensor.template.publish:
             id: touch_input
             state: OFF
+        - script.execute: resume_ui  # the screen may have been off
 
 binary_sensor:
   - platform: template
@@ -86,6 +88,15 @@ light:
     output: backlight_out
     name: "Display Backlight"
     restore_mode: ALWAYS_ON
+    # As on the devices (devices/*/device/display.yaml). on_turn_off fires once
+    # the fade ends, so a long fade would leave the UI taking touches meanwhile.
+    default_transition_length: 30ms
+    on_turn_off:
+      then:
+        - lvgl.pause:
+    on_turn_on:
+      then:
+        - script.execute: resume_ui
 
 lvgl:
   displays:
