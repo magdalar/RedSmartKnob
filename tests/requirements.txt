@@ -1,5 +1,6 @@
 # Host (Linux) UI regression tests: see tests/README.md
 aioesphomeapi
+jinja2
 pillow
 pytest
 pytest-asyncio

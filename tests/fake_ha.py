@@ -12,10 +12,15 @@ Actions an entity doesn't know are recorded by the device but change nothing.
 
 from __future__ import annotations
 
+import ast
+import json
 import math
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from jinja2 import StrictUndefined, Undefined
+from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 DEFAULT_PLAYER = "media_player.not_set_yet"  # the default `mediaplayer` substitution
 DEFAULT_LIGHT = "light.not_set_yet"
@@ -63,6 +68,13 @@ class FakeEntity:
         """Apply `action` ("domain.service"); return whether the state may have changed."""
         return False
 
+    def respond(self, action: str, data: Mapping[str, object]) -> object:
+        """The response of an action that returns one (like media_player.browse_media).
+
+        Raise to make the action fail, as HA does: the device gets the message.
+        """
+        raise LookupError(f"{self.entity_id} has no response for {action}")
+
 
 # ------------------------------------------------------------------ media player
 
@@ -94,8 +106,10 @@ class FakeMediaPlayer(FakeEntity):
 
     def __init__(self, entity_id: str = DEFAULT_PLAYER, tracks: list[Track] | None = None,
                  playing: bool = False, volume: float = 0.5, muted: bool = False,
-                 position: float = 0.0, clock: Callable[[], float] = time.monotonic) -> None:
+                 position: float = 0.0, clock: Callable[[], float] = time.monotonic,
+                 library: FakeMusicLibrary | None = None) -> None:
         super().__init__(entity_id)
+        self.library = library  # what media_player.browse_media shows
         self.queue = tracks if tracks is not None else sample_tracks()
         self.index = 0
         self.playing = playing
@@ -178,6 +192,13 @@ class FakeMediaPlayer(FakeEntity):
         else:
             return False
         return True
+
+    def respond(self, action: str, data: Mapping[str, object]) -> object:
+        if action == "media_player.browse_media" and self.library is not None:
+            # An entity action's response is keyed by entity.
+            return {self.entity_id: self.library.browse(data.get("media_content_id"),
+                                                        data.get("media_content_type"))}
+        return super().respond(action, data)
 
 
 # ------------------------------------------------------------------ light and fan
@@ -268,3 +289,126 @@ class FakeFan(FakeEntity):
         else:
             return False
         return True
+
+
+# -------------------------------------------------------------- action responses
+
+FAKE_MA_CONFIG_ENTRY = "fake_music_assistant_entry"
+
+
+def _to_json(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def render_template(template: str, variables: Mapping[str, object], *, strict: bool = False) -> object:
+    """Render a template roughly as HA does, for data templates and response templates.
+
+    HA's sandbox (no mutating lists or dicts), its `to_json` filter and
+    `config_entry_id()` (every entity belongs to FAKE_MA_CONFIG_ENTRY), strict
+    undefined variables when HA renders strictly (response templates), and the
+    result parsed as a Python literal where it is one: "25" becomes 25, a
+    rendered dict becomes a dict, while JSON with true/false/null stays text.
+    """
+    env = ImmutableSandboxedEnvironment(undefined=StrictUndefined if strict else Undefined)
+    env.filters["to_json"] = _to_json
+    env.globals["config_entry_id"] = lambda entity_id: FAKE_MA_CONFIG_ENTRY
+    text = env.from_string(template).render(**variables)
+    try:
+        result = ast.literal_eval(text)
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return text
+    return result if isinstance(result, (dict, list, tuple, int, float, bool)) else text
+
+
+@dataclass
+class LibraryItem:
+    """A Music Assistant library item: an audiobook, album, artist, ..."""
+
+    name: str
+    media_type: str  # MA's: audiobook, podcast, album, artist, playlist, track, radio
+    uri: str
+    image: str | None = None
+    artists: list[str] = field(default_factory=list)
+
+
+# MA's browse root: (content id, title, media type of the items listed there).
+LIBRARY_DIRECTORIES = [
+    ("artists", "Artists", "artist"),
+    ("albums", "Albums", "album"),
+    ("tracks", "Tracks", "track"),
+    ("playlists", "Playlists", "playlist"),
+    ("radio", "Radio stations", "radio"),
+    ("podcasts", "Podcasts", "podcast"),
+    ("audiobooks", "Audiobooks", "audiobook"),
+]
+MA_BROWSE_LIMIT = 500  # MA's browse listings show the first 500 items, no paging
+
+
+def sample_library(audiobooks: int = 3, albums: int = 2,
+                   image: Callable[[str], str] | None = None) -> list[LibraryItem]:
+    items = [LibraryItem(f"Audiobook {n}", "audiobook", f"library://audiobook/{n}",
+                         image(f"audiobook{n}") if image else None, [f"Author {n}"])
+             for n in range(1, audiobooks + 1)]
+    items += [LibraryItem(f"Album {n}", "album", f"library://album/{n}",
+                          image(f"album{n}") if image else None, [f"Artist {n}"])
+              for n in range(1, albums + 1)]
+    return items
+
+
+class FakeMusicLibrary:
+    """Music Assistant's library, as its HA actions show it.
+
+    `browse` answers media_player.browse_media on a FakeMediaPlayer that has the
+    library (BrowseMedia as a dict); `get_library` answers
+    music_assistant.get_library (Device.ha_responders). Just the shapes and
+    limits the firmware depends on.
+    """
+
+    def __init__(self, items: list[LibraryItem] | None = None) -> None:
+        self.items = items if items is not None else sample_library()
+
+    @staticmethod
+    def _node(title: str, media_class: str, content_id: str, content_type: str,
+              can_play: bool, can_expand: bool, thumbnail: str | None = None) -> dict[str, object]:
+        return {
+            "title": title, "media_class": media_class, "media_content_type": content_type,
+            "media_content_id": content_id, "children_media_class": None,
+            "can_play": can_play, "can_expand": can_expand, "can_search": False,
+            "search_media_classes": None, "thumbnail": thumbnail,
+        }
+
+    def browse(self, content_id: object = None, content_type: object = None) -> dict[str, object]:
+        if content_id is None:
+            root = self._node("Music Assistant", "directory", "", "music_assistant", False, True)
+            root["children"] = [self._node(title, "directory", cid, "music_assistant", False, True)
+                                for cid, title, _ in LIBRARY_DIRECTORIES]
+            return root
+        for cid, title, media_type in LIBRARY_DIRECTORIES:
+            if content_id == cid:
+                level = self._node(title, "directory", cid, "music_assistant", False, True)
+                level["children"] = [
+                    self._node(i.name, i.media_type, i.uri, i.media_type, True,
+                               i.media_type in ("artist", "album", "playlist"), i.image)
+                    for i in self.items if i.media_type == media_type][:MA_BROWSE_LIMIT]
+                return level
+        raise LookupError(f"Media not found: {content_type} / {content_id}")
+
+    def get_library(self, data: Mapping[str, object]) -> dict[str, object]:
+        if data.get("config_entry_id") != FAKE_MA_CONFIG_ENTRY:
+            raise ValueError(f"unknown config entry: {data.get('config_entry_id')!r}")
+        limit, offset = data.get("limit", 25), data.get("offset", 0)
+        # HA's schema takes numbers, not text: the device has to send a template.
+        if not isinstance(limit, int) or not isinstance(offset, int):
+            raise ValueError(f"limit and offset must be numbers: {limit!r}, {offset!r}")
+        items = [i for i in self.items if i.media_type == data["media_type"]]
+        if data.get("order_by") in ("sort_name", "name"):
+            items.sort(key=lambda i: i.name.lower())
+        return {
+            "items": [{"media_type": i.media_type, "uri": i.uri, "name": i.name, "version": "",
+                       "image": i.image, "favorite": False, "explicit": None,
+                       "artists": [{"media_type": "artist", "uri": f"library://artist/{a}",
+                                    "name": a, "version": "", "image": None} for a in i.artists]}
+                      for i in items[offset:offset + limit]],
+            "limit": limit, "offset": offset, "order_by": data.get("order_by"),
+            "media_type": data["media_type"],
+        }
