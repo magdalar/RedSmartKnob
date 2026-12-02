@@ -110,6 +110,8 @@ lvgl:
 
 packages:
   app_main: !include ../../RedSmartKnob/main.yaml
+  # Media browser spike (issue #41), as in the devices' dev configs.
+  browse_spike: !include ../../RedSmartKnob/debug_browse_spike.yaml
 
 
 # Test hooks, called by tests over the native API. The knob actions run the

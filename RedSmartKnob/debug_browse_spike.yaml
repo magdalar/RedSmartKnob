@@ -1,0 +1,307 @@
+# Media browser spike (issue #41). Only the *.dev.yaml configs and the host
+# test build include this; the published firmware doesn't.
+#
+# Calls Music Assistant through Home Assistant actions and logs what comes
+# back, to check, on a real knob and library, what the browser plan relies on:
+# the response shapes and sizes, paging, which items Audiobookshelf and
+# Navidrome contribute, whether thumbnail URLs load without HA auth, and memory.
+#
+# Everything is under the device's Diagnostic and Configuration entities in HA:
+#
+#   Browse Spike Content ID / Type  what "Browse" opens; empty ID = MA's root.
+#                                   Copy an item's id and type from the log.
+#   Browse Spike Offset / Limit     the page that "Browse (paged)" and
+#                                   "Library" fetch.
+#   Browse Spike Library Type / Order  what "Library" lists.
+#   Browse (raw)                    browse_media with no response template:
+#                                   the whole level, to measure its size.
+#   Browse (paged)                  browse_media trimmed to one page by a
+#                                   response template rendered in HA.
+#   Library                         music_assistant.get_library, one page.
+#   Fetch Thumbnail                 GETs the first thumbnail URL last logged.
+#   Browse Spike Result             one-line summary of the last call.
+#
+# Logs are under the `browse_spike` tag (logger level DEBUG or INFO).
+
+substitutions:
+  browse_spike_timeout: 20s
+
+esphome:
+  includes:
+    # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
+    - include/browse_spike.h
+
+http_request:
+
+globals:
+  - id: browse_spike_pending
+    type: bool
+    initial_value: 'false'
+  - id: browse_spike_started_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: browse_spike_thumbnail
+    type: std::string
+
+text:
+  - platform: template
+    id: browse_spike_content_id
+    name: "Browse Spike Content ID"
+    entity_category: config
+    icon: "mdi:folder-music"
+    mode: text
+    optimistic: true
+    initial_value: ""
+  - platform: template
+    id: browse_spike_content_type
+    name: "Browse Spike Content Type"
+    entity_category: config
+    icon: "mdi:folder-music"
+    mode: text
+    optimistic: true
+    initial_value: ""
+
+number:
+  - platform: template
+    id: browse_spike_offset
+    name: "Browse Spike Offset"
+    entity_category: config
+    icon: "mdi:page-next"
+    mode: box
+    optimistic: true
+    min_value: 0
+    max_value: 100000
+    step: 1
+    initial_value: 0
+  - platform: template
+    id: browse_spike_limit
+    name: "Browse Spike Limit"
+    entity_category: config
+    icon: "mdi:format-list-numbered"
+    mode: box
+    optimistic: true
+    min_value: 1
+    max_value: 500
+    step: 1
+    initial_value: 30
+
+select:
+  - platform: template
+    id: browse_spike_library_type
+    name: "Browse Spike Library Type"
+    entity_category: config
+    icon: "mdi:bookshelf"
+    optimistic: true
+    options: [audiobook, podcast, album, artist, playlist, track, radio]
+    initial_option: audiobook
+  - platform: template
+    id: browse_spike_order_by
+    name: "Browse Spike Order"
+    entity_category: config
+    icon: "mdi:sort"
+    optimistic: true
+    options: [last_played_desc, sort_name, timestamp_added_desc, play_count_desc, random]
+    initial_option: last_played_desc
+
+text_sensor:
+  - platform: template
+    id: browse_spike_result
+    name: "Browse Spike Result"
+    entity_category: diagnostic
+    icon: "mdi:clipboard-text-search"
+
+button:
+  - platform: template
+    name: "Browse Spike: Browse (raw)"
+    entity_category: diagnostic
+    icon: "mdi:folder-open"
+    on_press:
+      - script.execute:
+          id: browse_spike_browse
+          paged: false
+  - platform: template
+    name: "Browse Spike: Browse (paged)"
+    entity_category: diagnostic
+    icon: "mdi:folder-open-outline"
+    on_press:
+      - script.execute:
+          id: browse_spike_browse
+          paged: true
+  - platform: template
+    name: "Browse Spike: Library"
+    entity_category: diagnostic
+    icon: "mdi:bookshelf"
+    on_press:
+      - script.execute: browse_spike_library
+  - platform: template
+    name: "Browse Spike: Fetch Thumbnail"
+    entity_category: diagnostic
+    icon: "mdi:image-search"
+    on_press:
+      - script.execute: browse_spike_fetch_thumbnail
+
+script:
+  # Start timing a call. ESPHome (2026.11.1) never gives up on an action whose
+  # response doesn't come (HA failed to render a data template, or the
+  # response was too big to send), so time it out here.
+  - id: browse_spike_begin
+    parameters:
+      what: std::string
+    then:
+      - lambda: |-
+          id(browse_spike_pending) = true;
+          id(browse_spike_started_ms) = millis();
+          ESP_LOGI(BROWSE_SPIKE_TAG, "%s", what.c_str());
+          browse_spike_log_memory("before");
+          id(browse_spike_result).publish_state("waiting: " + what);
+      - script.execute: browse_spike_watchdog
+
+  - id: browse_spike_watchdog
+    mode: restart
+    then:
+      - delay: ${browse_spike_timeout}
+      - if:
+          condition:
+            lambda: 'return id(browse_spike_pending);'
+          then:
+            - lambda: |-
+                id(browse_spike_pending) = false;
+                ESP_LOGW(BROWSE_SPIKE_TAG, "No response after ${browse_spike_timeout}. "
+                         "Check HA's log (a template error, or a response over 64 KB).");
+                id(browse_spike_result).publish_state("no response after ${browse_spike_timeout}");
+
+  # Log and publish how a call ended.
+  - id: browse_spike_end
+    parameters:
+      summary: std::string
+    then:
+      - lambda: |-
+          id(browse_spike_pending) = false;
+          uint32_t ms = millis() - id(browse_spike_started_ms);
+          browse_spike_log_memory("after");
+          std::string line = summary + " (" + std::to_string(ms) + " ms)";
+          ESP_LOGI(BROWSE_SPIKE_TAG, "%s", line.c_str());
+          id(browse_spike_result).publish_state(line.substr(0, 250));
+      - script.stop: browse_spike_watchdog
+
+  - id: browse_spike_error
+    parameters:
+      error: std::string
+    then:
+      - lambda: 'ESP_LOGW(BROWSE_SPIKE_TAG, "Action failed: %s", error.c_str());'
+      - script.execute:
+          id: browse_spike_end
+          summary: !lambda 'return "error: " + error;'
+
+  - id: browse_spike_browse
+    parameters:
+      paged: bool
+    then:
+      - script.execute:
+          id: browse_spike_begin
+          what: !lambda |-
+            char buf[200];
+            snprintf(buf, sizeof(buf), "browse_media %s id='%s' type='%s' offset=%d limit=%d",
+                     paged ? "paged" : "raw", id(browse_spike_content_id).state.c_str(),
+                     id(browse_spike_content_type).state.c_str(),
+                     (int) id(browse_spike_offset).state, (int) id(browse_spike_limit).state);
+            return std::string(buf);
+      - if:
+          condition:
+            lambda: 'return id(browse_spike_content_id).state.empty();'
+          then:
+            # MA's root: browse_media with no content ID.
+            - homeassistant.action:
+                action: media_player.browse_media
+                data:
+                  entity_id: !lambda 'return id(preference_media_player_entity).state;'
+                capture_response: true
+                response_template: !lambda 'return browse_spike_page_template(id(preference_media_player_entity).state, paged, id(browse_spike_offset).state, id(browse_spike_limit).state);'
+                on_success:
+                  - script.execute:
+                      id: browse_spike_end
+                      summary: !lambda 'return browse_spike_on_browse(response, paged, id(browse_spike_offset).state, id(browse_spike_thumbnail));'
+                on_error:
+                  - script.execute:
+                      id: browse_spike_error
+                      error: !lambda 'return error;'
+          else:
+            - homeassistant.action:
+                action: media_player.browse_media
+                data:
+                  entity_id: !lambda 'return id(preference_media_player_entity).state;'
+                  media_content_id: !lambda 'return id(browse_spike_content_id).state;'
+                  media_content_type: !lambda 'return id(browse_spike_content_type).state;'
+                capture_response: true
+                response_template: !lambda 'return browse_spike_page_template(id(preference_media_player_entity).state, paged, id(browse_spike_offset).state, id(browse_spike_limit).state);'
+                on_success:
+                  - script.execute:
+                      id: browse_spike_end
+                      summary: !lambda 'return browse_spike_on_browse(response, paged, id(browse_spike_offset).state, id(browse_spike_thumbnail));'
+                on_error:
+                  - script.execute:
+                      id: browse_spike_error
+                      error: !lambda 'return error;'
+
+  - id: browse_spike_library
+    then:
+      - script.execute:
+          id: browse_spike_begin
+          what: !lambda |-
+            char buf[200];
+            snprintf(buf, sizeof(buf), "get_library %s order=%s offset=%d limit=%d",
+                     id(browse_spike_library_type).current_option().c_str(),
+                     id(browse_spike_order_by).current_option().c_str(),
+                     (int) id(browse_spike_offset).state, (int) id(browse_spike_limit).state);
+            return std::string(buf);
+      - homeassistant.action:
+          action: music_assistant.get_library
+          data:
+            media_type: !lambda 'return std::string(id(browse_spike_library_type).current_option());'
+            order_by: !lambda 'return std::string(id(browse_spike_order_by).current_option());'
+          # Rendered by HA: numbers have to arrive as numbers, not text, and
+          # the config entry comes from the player entity.
+          data_template:
+            config_entry_id: !lambda 'return "{{ config_entry_id(\"" + id(preference_media_player_entity).state + "\") }}";'
+            limit: !lambda 'return "{{ " + std::to_string((int) id(browse_spike_limit).state) + " }}";'
+            offset: !lambda 'return "{{ " + std::to_string((int) id(browse_spike_offset).state) + " }}";'
+          capture_response: true
+          response_template: !lambda 'return browse_spike_library_template();'
+          on_success:
+            - script.execute:
+                id: browse_spike_end
+                summary: !lambda 'return browse_spike_on_library(response, id(browse_spike_offset).state, id(browse_spike_thumbnail));'
+          on_error:
+            - script.execute:
+                id: browse_spike_error
+                error: !lambda 'return error;'
+
+  - id: browse_spike_fetch_thumbnail
+    then:
+      - if:
+          condition:
+            lambda: 'return id(browse_spike_thumbnail).empty();'
+          then:
+            - lambda: |-
+                ESP_LOGW(BROWSE_SPIKE_TAG, "No thumbnail logged yet; browse or list something first");
+                id(browse_spike_result).publish_state("no thumbnail URL yet");
+          else:
+            - script.execute:
+                id: browse_spike_begin
+                what: !lambda 'return "GET " + browse_spike_absolute_url(id(browse_spike_thumbnail), "${homeassistant_base_uri}");'
+            - http_request.get:
+                url: !lambda 'return browse_spike_absolute_url(id(browse_spike_thumbnail), "${homeassistant_base_uri}");'
+                on_response:
+                  - script.execute:
+                      id: browse_spike_end
+                      summary: !lambda |-
+                        char buf[120];
+                        snprintf(buf, sizeof(buf), "thumbnail: HTTP %d, %d bytes",
+                                 response->status_code, (int) response->content_length);
+                        return std::string(buf);
+                on_error:
+                  - script.execute:
+                      id: browse_spike_error
+                      error: "thumbnail request failed (no connection or bad URL)"
+
+# vim: set tabstop=2 shiftwidth=2 expandtab:

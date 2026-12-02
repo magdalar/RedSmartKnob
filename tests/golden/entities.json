@@ -1,4 +1,107 @@
 {
+  "browse_spike__browse__paged_": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:folder-open-outline",
+    "name": "Browse Spike: Browse (paged)",
+    "type": "Button"
+  },
+  "browse_spike__browse__raw_": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:folder-open",
+    "name": "Browse Spike: Browse (raw)",
+    "type": "Button"
+  },
+  "browse_spike__fetch_thumbnail": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:image-search",
+    "name": "Browse Spike: Fetch Thumbnail",
+    "type": "Button"
+  },
+  "browse_spike__library": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:bookshelf",
+    "name": "Browse Spike: Library",
+    "type": "Button"
+  },
+  "browse_spike_content_id": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:folder-music",
+    "mode": "TEXT",
+    "name": "Browse Spike Content ID",
+    "type": "Text"
+  },
+  "browse_spike_content_type": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:folder-music",
+    "mode": "TEXT",
+    "name": "Browse Spike Content Type",
+    "type": "Text"
+  },
+  "browse_spike_library_type": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:bookshelf",
+    "name": "Browse Spike Library Type",
+    "options": [
+      "audiobook",
+      "podcast",
+      "album",
+      "artist",
+      "playlist",
+      "track",
+      "radio"
+    ],
+    "type": "Select"
+  },
+  "browse_spike_limit": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:format-list-numbered",
+    "max_value": 500.0,
+    "min_value": 1.0,
+    "mode": "BOX",
+    "name": "Browse Spike Limit",
+    "step": 1.0,
+    "type": "Number"
+  },
+  "browse_spike_offset": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:page-next",
+    "max_value": 100000.0,
+    "min_value": 0.0,
+    "mode": "BOX",
+    "name": "Browse Spike Offset",
+    "step": 1.0,
+    "type": "Number"
+  },
+  "browse_spike_order": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:sort",
+    "name": "Browse Spike Order",
+    "options": [
+      "last_played_desc",
+      "sort_name",
+      "timestamp_added_desc",
+      "play_count_desc",
+      "random"
+    ],
+    "type": "Select"
+  },
+  "browse_spike_result": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:clipboard-text-search",
+    "name": "Browse Spike Result",
+    "type": "TextSensor"
+  },
   "connection_status": {
     "device_class": "connectivity",
     "disabled_by_default": false,

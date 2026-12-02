@@ -25,5 +25,7 @@ ota:
 
 packages:
   setup: !include device/packages.yaml
+  # Media browser spike (issue #41): dev builds only.
+  browse_spike: !include ../../RedSmartKnob/debug_browse_spike.yaml
  
 # vim: set tabstop=2 shiftwidth=2 expandtab:
