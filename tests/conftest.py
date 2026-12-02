@@ -12,6 +12,7 @@ See tests/README.md for how to build the firmware and run the tests.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import socket
@@ -28,7 +29,7 @@ from PIL import Image, ImageChops
 from Xlib import X, display as xdisplay
 from Xlib.ext import xtest
 
-from fake_ha import FakeEntity, ha_format
+from fake_ha import FakeEntity, ha_format, render_template
 from image_server import ImageServer
 
 pytest_plugins = ["memory_report"]
@@ -146,6 +147,9 @@ class Device:
         self.ha_states: dict[tuple[str, str | None], str] = {}
         # Fake HA entities that react to actions (tests/fake_ha.py), by entity id.
         self.ha_entities: dict[str, FakeEntity] = {}
+        # Responses to actions not aimed at an entity (music_assistant.get_library):
+        # {action: function of the action's data}. Raise in it to fail the action.
+        self.ha_responders: dict[str, Callable[[dict[str, object]], object]] = {}
         self._reset_connection()
 
     def _reset_connection(self) -> None:
@@ -307,6 +311,36 @@ class Device:
         entity = self.ha_entities.get(call.data.get("entity_id", ""))
         if entity is not None and entity.handle(call.service, call.data):
             self.publish(entity)
+        if call.call_id:  # the device waits to hear how it went
+            self._respond(call, entity)
+
+    def _respond(self, call: HomeassistantServiceCall, entity: FakeEntity | None) -> None:
+        """Answer an action as HA's ESPHome integration does (`on_success`/`on_error`).
+
+        HA renders `data_template` into the data, calls the action, renders
+        `response_template` (strictly) with the result as `response`, and sends
+        {"response": ...} as JSON; a failure sends its message instead.
+        """
+        try:
+            data: dict[str, object] = dict(call.data)
+            data.update({key: render_template(value, call.variables)
+                         for key, value in call.data_template.items()})
+            payload = b""
+            if call.wants_response:
+                if call.service in self.ha_responders:
+                    result = self.ha_responders[call.service](data)
+                elif entity is not None:
+                    result = entity.respond(call.service, data)
+                else:
+                    raise LookupError(f"nothing answers {call.service}")
+                if call.response_template:
+                    result = render_template(call.response_template, {"response": result},
+                                             strict=True)
+                payload = json.dumps({"response": result}).encode()
+        except Exception as ex:  # noqa: BLE001 (any failure goes back to the device)
+            self.client.send_homeassistant_action_response(call.call_id, False, str(ex))
+            return
+        self.client.send_homeassistant_action_response(call.call_id, True, "", payload)
 
     def actions_named(self, name: str) -> list[HomeassistantServiceCall]:
         return [a for a in self.actions if a.service == name]

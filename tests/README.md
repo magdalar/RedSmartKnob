@@ -29,6 +29,17 @@ new state is pushed to the firmware. To change one "remotely", as another app
 would, change it and call `device.publish(entity)`. They last across reboots,
 like HA's states.
 
+Actions the firmware calls with `on_success`/`on_error` get an answer, as from
+HA's ESPHome integration: the fake HA renders `data_template` into the data
+and `response_template` over the result (`fake_ha.render_template`: HA's
+sandbox, `to_json`, `config_entry_id()`, and HA's parsing of the rendered text),
+and sends `{"response": ...}`, or the error if the action failed. The result
+comes from `device.ha_responders[action]` (a function of the action's data) or
+from the entity's `respond()`. `FakeMusicLibrary` is Music Assistant's library
+as `media_player.browse_media` (give it to a `FakeMediaPlayer` as `library=`)
+and `music_assistant.get_library` (`device.ha_responders[...] =
+library.get_library`) show it.
+
 The device can reboot within a test. On `host`, a restart (the Restart button,
 or the reboot after a settings change) ends the process with exit code 0;
 `Device.wait_for_restart()` waits for that and boots the firmware again,
