@@ -176,7 +176,9 @@ async def test_closing_knob_menu_keeps_new_page(
     await device.call("test_knob_left")
     await device.wait_for_state("currently_active_popup", "menu")
     if close == "swipe":
-        await device.swipe(*SWIPE_UP)
+        # Quick, so it lands within menu_peek_ms on a knob too, where the
+        # state and the swipe take a network round trip each.
+        await device.swipe(*SWIPE_UP, duration=0.15)
     else:
         await device.tap(*CENTER)
     await device.wait_for_state("currently_active_popup", "none")
