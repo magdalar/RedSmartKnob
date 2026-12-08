@@ -314,6 +314,20 @@ script:
                             delta: !lambda 'return delta;'
                             direction: "FADE"
 
+  # One knob step each way, for the encoder (devices/*/device/rotary_knob.yaml)
+  # and the test_knob_* actions.
+  - id: knob_turn_left
+    then:
+      - script.execute:
+          id: knob_turn
+          delta: 1
+
+  - id: knob_turn_right
+    then:
+      - script.execute:
+          id: knob_turn
+          delta: -1
+
   # Page swipes (left: next, right: previous). With a popup open, they close it.
   - id: navigate_left
     then:

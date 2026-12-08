@@ -1,7 +1,8 @@
 """The arc menu popup: swipe down on a page, pick a page with the knob or a tap.
 
 Turning the knob or swiping sideways on a page also brings it up briefly
-(menu_peek_ms: 700ms on the devices, 500ms here).
+(menu_peek_ms: 700ms on the devices, 500ms in the host build). The waits
+allow for either, so the tests also run on a knob.
 """
 
 from __future__ import annotations

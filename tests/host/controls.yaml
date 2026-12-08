@@ -128,14 +128,10 @@ api:
   actions:
     - action: test_knob_left
       then:
-        - script.execute:
-            id: knob_turn
-            delta: 1
+        - script.execute: knob_turn_left
     - action: test_knob_right
       then:
-        - script.execute:
-            id: knob_turn
-            delta: -1
+        - script.execute: knob_turn_right
     # Settings import/export (include/settings_transfer.h), as the devices'
     # /settings.json page does it; the host build has no HTTP server.
     - action: test_export_settings
