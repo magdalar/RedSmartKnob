@@ -15,6 +15,9 @@ media knobs. README.md covers what it does, the tools, and how to build.
   a config overrides it, as the dev configs do).
   `include/` holds C++ helpers for the lambdas, pulled in with `esphome:
   includes:` relative to the YAML that uses them (needs ESPHome ≥ 2026.9.0).
+  `dev_tools.yaml` and `include/dev/` (screenshots, touch and knob actions,
+  test-run hooks) are for the `*.dev.yaml` configs and the host test build
+  only; published configs must never include them.
 - `devices/<vendor-model>/`: one directory per supported device.
   `device/*.yaml` is the hardware (display, audio, knob, ...), pulled together by
   `device/packages.yaml`. The top-level `<name>.{sendspin,controls}.yaml` are the
