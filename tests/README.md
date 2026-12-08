@@ -38,7 +38,9 @@ comes from `device.ha_responders[action]` (a function of the action's data) or
 from the entity's `respond()`. `FakeMusicLibrary` is Music Assistant's library
 as `media_player.browse_media` (give it to a `FakeMediaPlayer` as `library=`)
 and `music_assistant.get_library` (`device.ha_responders[...] =
-library.get_library`) show it.
+library.get_library`) show it. `test_ha_action_response` in
+`host/controls.yaml` has the firmware call any such action and log the answer;
+`tests/test_fake_ha.py` uses it.
 
 The device can reboot within a test. On `host`, a restart (the Restart button,
 or the reboot after a settings change) ends the process with exit code 0;

@@ -145,6 +145,33 @@ api:
       then:
         - api.respond:
             data: !lambda 'settings_transfer::import_settings(settings).to_json(root);'
+    # Calls an HA action that returns a response, the way the media browser
+    # will (tests/test_fake_ha.py): `limit` and the config entry go as data
+    # templates, since HA wants numbers there. The response, or the error, is
+    # logged. Host only: the devices' builds don't have it.
+    - action: test_ha_action_response
+      variables:
+        ha_action: string
+        entity_id: string
+        limit: int
+        response_template: string
+      then:
+        - homeassistant.action:
+            action: !lambda 'return ha_action;'
+            data:
+              entity_id: !lambda 'return entity_id;'
+            data_template:
+              config_entry_id: !lambda 'return "{{ config_entry_id(\"" + entity_id + "\") }}";'
+              limit: !lambda 'return "{{ " + std::to_string(limit) + " }}";'
+            capture_response: true
+            response_template: !lambda 'return response_template;'
+            on_success:
+              - lambda: |-
+                  std::string out;
+                  serializeJson(response, out);
+                  ESP_LOGI("test_hooks", "Action response: %s", out.c_str());
+            on_error:
+              - lambda: 'ESP_LOGW("test_hooks", "Action failed: %s", error.c_str());'
 
 # The host platform's preferences file stores each entry's length in one byte,
 # so a text with the default max_length (255, a 256-byte entry) is never saved
