@@ -15,6 +15,7 @@ substitutions:
   # menu is up would land after it closed.
   menu_peek_swipe_ms: "1000"
   screen_timeout_secs_min: "2"
+  media_browser_timeout: 2s
   repo_base_uri: "../../RedSmartKnob"
 
   dev_has_battery: "false"
