@@ -158,7 +158,8 @@ ESPHOME_VERSION=2026.12.0 scripts/test.sh --devices  # try a new ESPHome release
 
 The `*.dev.yaml` configs include
 [`RedSmartKnob/dev_tools.yaml`](RedSmartKnob/dev_tools.yaml), which published
-firmware doesn't:
+firmware doesn't (its C++ is in `RedSmartKnob/include/dev/`, apart from the
+helpers every build uses):
 
 - `http://<device address>/screenshot.bmp` returns what's on the screen as a
   BMP: the active page with the top layer over it, as LVGL draws them. It

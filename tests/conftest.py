@@ -38,7 +38,7 @@ TESTS_DIR = Path(__file__).parent
 GOLDEN_DIR = TESTS_DIR / "golden"
 OUTPUT_DIR = TESTS_DIR / "output"
 SCREEN = (360, 360)
-TEST_CLIENT = "red-smart-knob tests"  # RedSmartKnob/include/test_clients.h
+TEST_CLIENT = "red-smart-knob tests"  # RedSmartKnob/include/dev/test_clients.h
 
 
 # A pixel counts as changed when any channel differs by more than this, and a

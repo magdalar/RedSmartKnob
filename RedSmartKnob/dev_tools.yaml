@@ -4,9 +4,9 @@
 esphome:
   includes:
     # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
-    - include/screenshot_web.h
-    - include/touch_inject.h
-    - include/test_clients.h
+    - include/dev/screenshot_web.h
+    - include/dev/touch_inject.h
+    - include/dev/test_clients.h
   build_flags:
     - -DLV_USE_SNAPSHOT=1
   on_boot:
@@ -49,7 +49,7 @@ globals:
 # e.g. device.call("test_knob_left")). test_knob_left / test_knob_right run the
 # scripts the rotary encoder runs (devices/*/device/rotary_knob.yaml).
 # While a test run holds the knob, close connections from other addresses as
-# soon as they open (include/test_clients.h).
+# soon as they open (include/dev/test_clients.h).
 interval:
   - interval: 20ms
     then:
@@ -84,7 +84,7 @@ api:
     - action: test_knob_right
       then:
         - script.execute: knob_turn_right
-    # Touch the screen (include/touch_inject.h): as the touchscreen reports a
+    # Touch the screen (include/dev/touch_inject.h): as the touchscreen reports a
     # finger, so on_touch / on_release run and LVGL sees it. Coordinates are
     # the screen's, 0-359.
     - action: test_touch_press
