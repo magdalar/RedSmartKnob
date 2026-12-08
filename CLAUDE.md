@@ -60,6 +60,16 @@ media knobs. README.md covers what it does, the tools, and how to build.
   the override in the same or a following commit and say which release it
   landed in.
 - `prepare-ci.sh` rewrites configs in place for CI; never commit its output.
+- Code follows Google's style guides: C++ (in `include/` and in the YAML
+  lambdas), Python and shell. Run `scripts/style.sh` before committing: it
+  formats with clang-format, pyink, isort and shfmt, and lints with pylint
+  (Google's `.pylintrc`) and shellcheck. `scripts/test.sh` fails when
+  `scripts/style.sh --check` does. Keep a mechanical reformat in its own
+  commit.
+- Exceptions to Google's guides: C++ names follow ESPHome's conventions
+  (snake_case functions and variables, UPPER_CASE constants), not CamelCase
+  and `kName`, as the lambdas sit on ESPHome's API; and the tests import names
+  from their helper modules (`from conftest import Device`), not only modules.
 - Gitea is the source of truth and push-mirrors to GitHub, where the workflow
   runs. The flash links in the READMEs point at the GitHub Pages site; keep them.
 - HA entities are for state tracking, debugging and reaching settings, not

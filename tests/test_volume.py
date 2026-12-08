@@ -1,12 +1,17 @@
-"""Volume and mute. The controls popup has the knob's only volume control, a slider;
-mute has no control on the knob, so it only comes from HA."""
+"""Volume and mute.
+
+The controls popup has the knob's only volume control, a slider; mute has no
+control on the knob, so it only comes from HA.
+"""
 
 from __future__ import annotations
 
 import pytest
 
-from conftest import Device, wait_for
-from fake_ha import FakeMediaPlayer, Track
+from conftest import Device
+from conftest import wait_for
+from fake_ha import FakeMediaPlayer
+from fake_ha import Track
 
 pytestmark = pytest.mark.asyncio
 
@@ -37,12 +42,15 @@ async def test_slider_sets_volume(device: Device, gesture: str) -> None:
     if gesture == "tap":
         await device.tap(slider_x(83), SLIDER_Y)
     else:  # press the knob at 50% and drag it to about 20%
-        await device.swipe((slider_x(50), SLIDER_Y), (slider_x(20), SLIDER_Y), duration=0.5)
+        await device.swipe(
+            (slider_x(50), SLIDER_Y), (slider_x(20), SLIDER_Y), duration=0.5
+        )
     call = await device.wait_for_action("media_player.volume_set")
     level = float(call.data["volume_level"])
     assert level == pytest.approx(0.83 if gesture == "tap" else 0.20, abs=0.05)
     assert player.volume == level
-    await wait_for_log(device, f"Current volume: {level * 100:.1f}%")  # HA's reply
+    # HA's reply
+    await wait_for_log(device, f"Current volume: {level * 100:.1f}%")
 
 
 async def test_remote_volume_change(device: Device, check_screen) -> None:
@@ -53,7 +61,8 @@ async def test_remote_volume_change(device: Device, check_screen) -> None:
     device.publish(player)
     await wait_for_log(device, "Current volume: 25.0%")
     await device.settle(0.5)
-    check_screen("volume_25_popup", masks=POPUP_PROGRESS)  # slider at 25%, "Vol: 25%"
+    # slider at 25%, "Vol: 25%"
+    check_screen("volume_25_popup", masks=POPUP_PROGRESS)
 
 
 async def test_remote_mute_and_unmute(device: Device, check_screen) -> None:
@@ -64,7 +73,8 @@ async def test_remote_mute_and_unmute(device: Device, check_screen) -> None:
     device.publish(player)
     await wait_for_log(device, "Muted.")
     await device.settle(0.5)
-    check_screen("volume_muted_popup", masks=POPUP_PROGRESS)  # slider at 0, "Mute"
+    # slider at 0, "Mute"
+    check_screen("volume_muted_popup", masks=POPUP_PROGRESS)
     assert player.state == "playing"  # music keeps playing when muted
 
     player.muted = False

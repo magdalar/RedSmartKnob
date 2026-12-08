@@ -13,16 +13,19 @@ Actions an entity doesn't know are recorded by the device but change nothing.
 from __future__ import annotations
 
 import ast
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from dataclasses import field
 import json
 import math
 import time
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
 
-from jinja2 import StrictUndefined, Undefined
+from jinja2 import StrictUndefined
+from jinja2 import Undefined
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-DEFAULT_PLAYER = "media_player.not_set_yet"  # the default `mediaplayer` substitution
+# the default `mediaplayer` substitution
+DEFAULT_PLAYER = "media_player.not_set_yet"
 DEFAULT_LIGHT = "light.not_set_yet"
 DEFAULT_FAN = "fan.not_set_yet"
 
@@ -65,18 +68,24 @@ class FakeEntity:
         return {}
 
     def handle(self, action: str, data: Mapping[str, str]) -> bool:
-        """Apply `action` ("domain.service"); return whether the state may have changed."""
+        """Apply `action` ("domain.service").
+
+        Returns:
+            Whether the state may have changed.
+        """
+        del action, data  # Unused.
         return False
 
     def respond(self, action: str, data: Mapping[str, object]) -> object:
-        """The response of an action that returns one (like media_player.browse_media).
+        """The response of an action that returns one.
 
-        Raise to make the action fail, as HA does: the device gets the message.
+        Like media_player.browse_media. Raise to make the action fail, as HA
+        does: the device gets the message.
         """
         raise LookupError(f"{self.entity_id} has no response for {action}")
 
 
-# ------------------------------------------------------------------ media player
+# ---------------------------------------------------------------- media player
 
 
 @dataclass
@@ -86,12 +95,19 @@ class Track:
     album: str
     duration: int  # seconds
     content_id: str
-    picture: str | None = None  # entity_picture: a path on HA, like "/api/media_player_proxy/..."
+    # entity_picture: a path on HA, like "/api/media_player_proxy/..."
+    picture: str | None = None
 
 
 def sample_tracks(prefix: str = "library://track") -> list[Track]:
     return [
-        Track(f"Track {n}", f"Artist {n}", f"Album {n}", 180 + 15 * n, f"{prefix}/{n}")
+        Track(
+            f"Track {n}",
+            f"Artist {n}",
+            f"Album {n}",
+            180 + 15 * n,
+            f"{prefix}/{n}",
+        )
         for n in range(1, 4)
     ]
 
@@ -104,10 +120,17 @@ class FakeMediaPlayer(FakeEntity):
     `clock` (seconds, monotonic) can be replaced to make positions predictable.
     """
 
-    def __init__(self, entity_id: str = DEFAULT_PLAYER, tracks: list[Track] | None = None,
-                 playing: bool = False, volume: float = 0.5, muted: bool = False,
-                 position: float = 0.0, clock: Callable[[], float] = time.monotonic,
-                 library: FakeMusicLibrary | None = None) -> None:
+    def __init__(
+        self,
+        entity_id: str = DEFAULT_PLAYER,
+        tracks: list[Track] | None = None,
+        playing: bool = False,
+        volume: float = 0.5,
+        muted: bool = False,
+        position: float = 0.0,
+        clock: Callable[[], float] = time.monotonic,
+        library: FakeMusicLibrary | None = None,
+    ) -> None:
         super().__init__(entity_id)
         self.library = library  # what media_player.browse_media shows
         self.queue = tracks if tracks is not None else sample_tracks()
@@ -127,7 +150,7 @@ class FakeMediaPlayer(FakeEntity):
 
     @property
     def position(self) -> float:
-        """Where playback is now, counting time spent playing since the last report."""
+        """Where playback is now, counting time played since the last report."""
         if self.playing:
             return self._position + (self.clock() - self._since)
         return self._position
@@ -196,19 +219,27 @@ class FakeMediaPlayer(FakeEntity):
     def respond(self, action: str, data: Mapping[str, object]) -> object:
         if action == "media_player.browse_media" and self.library is not None:
             # An entity action's response is keyed by entity.
-            return {self.entity_id: self.library.browse(data.get("media_content_id"),
-                                                        data.get("media_content_type"))}
+            return {
+                self.entity_id: self.library.browse(
+                    data.get("media_content_id"), data.get("media_content_type")
+                )
+            }
         return super().respond(action, data)
 
 
-# ------------------------------------------------------------------ light and fan
+# --------------------------------------------------------------- light and fan
 
 
 class FakeLight(FakeEntity):
     """A dimmable light; `brightness` is 0-255 as in HA."""
 
-    def __init__(self, entity_id: str = DEFAULT_LIGHT, on: bool = False, brightness: int = 255,
-                 rgb_color: tuple[int, int, int] | None = None) -> None:
+    def __init__(
+        self,
+        entity_id: str = DEFAULT_LIGHT,
+        on: bool = False,
+        brightness: int = 255,
+        rgb_color: tuple[int, int, int] | None = None,
+    ) -> None:
         super().__init__(entity_id)
         self.on = on
         self.brightness = brightness
@@ -233,7 +264,9 @@ class FakeLight(FakeEntity):
         elif action == "light.turn_on":
             self.on = True
             if "brightness_pct" in data:
-                self.brightness = round(float(data["brightness_pct"]) * 255 / 100)
+                self.brightness = round(
+                    float(data["brightness_pct"]) * 255 / 100
+                )
             elif "brightness" in data:
                 self.brightness = int(float(data["brightness"]))
         else:
@@ -252,12 +285,18 @@ class FakeFan(FakeEntity):
     as HA does (100 / speed_count).
     """
 
-    def __init__(self, entity_id: str = DEFAULT_FAN, on: bool = False,
-                 speed_count: int = 3, speed: int | None = None) -> None:
+    def __init__(
+        self,
+        entity_id: str = DEFAULT_FAN,
+        on: bool = False,
+        speed_count: int = 3,
+        speed: int | None = None,
+    ) -> None:
         super().__init__(entity_id)
         self.on = on
         self.speed_count = speed_count
-        self.speed = speed if speed is not None else speed_count  # 1..speed_count
+        # 1..speed_count
+        self.speed = speed if speed is not None else speed_count
 
     @property
     def percentage(self) -> int:
@@ -270,7 +309,10 @@ class FakeFan(FakeEntity):
 
     @property
     def attributes(self) -> dict[str, object]:
-        return {"percentage": self.percentage, "percentage_step": 100 / self.speed_count}
+        return {
+            "percentage": self.percentage,
+            "percentage_step": 100 / self.speed_count,
+        }
 
     def handle(self, action: str, data: Mapping[str, str]) -> bool:
         if action == "fan.toggle":
@@ -283,15 +325,17 @@ class FakeFan(FakeEntity):
                 if requested <= 0:
                     self.on = False
                     return True
-                self.speed = min(self.speed_count,
-                                 max(1, math.ceil(requested * self.speed_count / 100)))
+                self.speed = min(
+                    self.speed_count,
+                    max(1, math.ceil(requested * self.speed_count / 100)),
+                )
             self.on = True
         else:
             return False
         return True
 
 
-# -------------------------------------------------------------- action responses
+# ------------------------------------------------------------ action responses
 
 FAKE_MA_CONFIG_ENTRY = "fake_music_assistant_entry"
 
@@ -300,16 +344,21 @@ def _to_json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def render_template(template: str, variables: Mapping[str, object], *, strict: bool = False) -> object:
-    """Render a template roughly as HA does, for data templates and response templates.
+def render_template(
+    template: str, variables: Mapping[str, object], *, strict: bool = False
+) -> object:
+    """Render a template roughly as HA does.
 
-    HA's sandbox (no mutating lists or dicts), its `to_json` filter and
-    `config_entry_id()` (every entity belongs to FAKE_MA_CONFIG_ENTRY), strict
-    undefined variables when HA renders strictly (response templates), and the
-    result parsed as a Python literal where it is one: "25" becomes 25, a
-    rendered dict becomes a dict, while JSON with true/false/null stays text.
+    For data templates and response templates: HA's sandbox (no mutating lists
+    or dicts), its `to_json` filter and `config_entry_id()` (every entity
+    belongs to FAKE_MA_CONFIG_ENTRY), strict undefined variables when HA
+    renders strictly (response templates), and the result parsed as a Python
+    literal where it is one: "25" becomes 25, a rendered dict becomes a dict,
+    while JSON with true/false/null stays text.
     """
-    env = ImmutableSandboxedEnvironment(undefined=StrictUndefined if strict else Undefined)
+    env = ImmutableSandboxedEnvironment(
+        undefined=StrictUndefined if strict else Undefined
+    )
     env.filters["to_json"] = _to_json
     env.globals["config_entry_id"] = lambda entity_id: FAKE_MA_CONFIG_ENTRY
     text = env.from_string(template).render(**variables)
@@ -317,7 +366,11 @@ def render_template(template: str, variables: Mapping[str, object], *, strict: b
         result = ast.literal_eval(text)
     except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
         return text
-    return result if isinstance(result, (dict, list, tuple, int, float, bool)) else text
+    return (
+        result
+        if isinstance(result, (dict, list, tuple, int, float, bool))
+        else text
+    )
 
 
 @dataclass
@@ -325,7 +378,8 @@ class LibraryItem:
     """A Music Assistant library item: an audiobook, album, artist, ..."""
 
     name: str
-    media_type: str  # MA's: audiobook, podcast, album, artist, playlist, track, radio
+    # MA's: audiobook, podcast, album, artist, playlist, track, radio
+    media_type: str
     uri: str
     image: str | None = None
     artists: list[str] = field(default_factory=list)
@@ -341,17 +395,35 @@ LIBRARY_DIRECTORIES = [
     ("podcasts", "Podcasts", "podcast"),
     ("audiobooks", "Audiobooks", "audiobook"),
 ]
-MA_BROWSE_LIMIT = 500  # MA's browse listings show the first 500 items, no paging
+# MA's browse listings show the first 500 items, no paging
+MA_BROWSE_LIMIT = 500
 
 
-def sample_library(audiobooks: int = 3, albums: int = 2,
-                   image: Callable[[str], str] | None = None) -> list[LibraryItem]:
-    items = [LibraryItem(f"Audiobook {n}", "audiobook", f"library://audiobook/{n}",
-                         image(f"audiobook{n}") if image else None, [f"Author {n}"])
-             for n in range(1, audiobooks + 1)]
-    items += [LibraryItem(f"Album {n}", "album", f"library://album/{n}",
-                          image(f"album{n}") if image else None, [f"Artist {n}"])
-              for n in range(1, albums + 1)]
+def sample_library(
+    audiobooks: int = 3,
+    albums: int = 2,
+    image: Callable[[str], str] | None = None,
+) -> list[LibraryItem]:
+    items = [
+        LibraryItem(
+            f"Audiobook {n}",
+            "audiobook",
+            f"library://audiobook/{n}",
+            image(f"audiobook{n}") if image else None,
+            [f"Author {n}"],
+        )
+        for n in range(1, audiobooks + 1)
+    ]
+    items += [
+        LibraryItem(
+            f"Album {n}",
+            "album",
+            f"library://album/{n}",
+            image(f"album{n}") if image else None,
+            [f"Artist {n}"],
+        )
+        for n in range(1, albums + 1)
+    ]
     return items
 
 
@@ -368,47 +440,108 @@ class FakeMusicLibrary:
         self.items = items if items is not None else sample_library()
 
     @staticmethod
-    def _node(title: str, media_class: str, content_id: str, content_type: str,
-              can_play: bool, can_expand: bool, thumbnail: str | None = None) -> dict[str, object]:
+    def _node(
+        title: str,
+        media_class: str,
+        content_id: str,
+        content_type: str,
+        can_play: bool,
+        can_expand: bool,
+        thumbnail: str | None = None,
+    ) -> dict[str, object]:
         return {
-            "title": title, "media_class": media_class, "media_content_type": content_type,
-            "media_content_id": content_id, "children_media_class": None,
-            "can_play": can_play, "can_expand": can_expand, "can_search": False,
-            "search_media_classes": None, "thumbnail": thumbnail,
+            "title": title,
+            "media_class": media_class,
+            "media_content_type": content_type,
+            "media_content_id": content_id,
+            "children_media_class": None,
+            "can_play": can_play,
+            "can_expand": can_expand,
+            "can_search": False,
+            "search_media_classes": None,
+            "thumbnail": thumbnail,
         }
 
-    def browse(self, content_id: object = None, content_type: object = None) -> dict[str, object]:
+    def browse(
+        self, content_id: object = None, content_type: object = None
+    ) -> dict[str, object]:
         if content_id is None:
-            root = self._node("Music Assistant", "directory", "", "music_assistant", False, True)
-            root["children"] = [self._node(title, "directory", cid, "music_assistant", False, True)
-                                for cid, title, _ in LIBRARY_DIRECTORIES]
+            root = self._node(
+                "Music Assistant",
+                "directory",
+                "",
+                "music_assistant",
+                False,
+                True,
+            )
+            root["children"] = [
+                self._node(
+                    title, "directory", cid, "music_assistant", False, True
+                )
+                for cid, title, _ in LIBRARY_DIRECTORIES
+            ]
             return root
         for cid, title, media_type in LIBRARY_DIRECTORIES:
             if content_id == cid:
-                level = self._node(title, "directory", cid, "music_assistant", False, True)
+                level = self._node(
+                    title, "directory", cid, "music_assistant", False, True
+                )
                 level["children"] = [
-                    self._node(i.name, i.media_type, i.uri, i.media_type, True,
-                               i.media_type in ("artist", "album", "playlist"), i.image)
-                    for i in self.items if i.media_type == media_type][:MA_BROWSE_LIMIT]
+                    self._node(
+                        i.name,
+                        i.media_type,
+                        i.uri,
+                        i.media_type,
+                        True,
+                        i.media_type in ("artist", "album", "playlist"),
+                        i.image,
+                    )
+                    for i in self.items
+                    if i.media_type == media_type
+                ][:MA_BROWSE_LIMIT]
                 return level
         raise LookupError(f"Media not found: {content_type} / {content_id}")
 
     def get_library(self, data: Mapping[str, object]) -> dict[str, object]:
         if data.get("config_entry_id") != FAKE_MA_CONFIG_ENTRY:
-            raise ValueError(f"unknown config entry: {data.get('config_entry_id')!r}")
+            raise ValueError(
+                f"unknown config entry: {data.get("config_entry_id")!r}"
+            )
         limit, offset = data.get("limit", 25), data.get("offset", 0)
-        # HA's schema takes numbers, not text: the device has to send a template.
+        # HA's schema takes numbers, not text: the device has to send a
+        # template.
         if not isinstance(limit, int) or not isinstance(offset, int):
-            raise ValueError(f"limit and offset must be numbers: {limit!r}, {offset!r}")
+            raise ValueError(
+                f"limit and offset must be numbers: {limit!r}, {offset!r}"
+            )
         items = [i for i in self.items if i.media_type == data["media_type"]]
         if data.get("order_by") in ("sort_name", "name"):
             items.sort(key=lambda i: i.name.lower())
         return {
-            "items": [{"media_type": i.media_type, "uri": i.uri, "name": i.name, "version": "",
-                       "image": i.image, "favorite": False, "explicit": None,
-                       "artists": [{"media_type": "artist", "uri": f"library://artist/{a}",
-                                    "name": a, "version": "", "image": None} for a in i.artists]}
-                      for i in items[offset:offset + limit]],
-            "limit": limit, "offset": offset, "order_by": data.get("order_by"),
+            "items": [
+                {
+                    "media_type": i.media_type,
+                    "uri": i.uri,
+                    "name": i.name,
+                    "version": "",
+                    "image": i.image,
+                    "favorite": False,
+                    "explicit": None,
+                    "artists": [
+                        {
+                            "media_type": "artist",
+                            "uri": f"library://artist/{a}",
+                            "name": a,
+                            "version": "",
+                            "image": None,
+                        }
+                        for a in i.artists
+                    ],
+                }
+                for i in items[offset : offset + limit]
+            ],
+            "limit": limit,
+            "offset": offset,
+            "order_by": data.get("order_by"),
             "media_type": data["media_type"],
         }

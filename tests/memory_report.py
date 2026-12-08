@@ -1,4 +1,6 @@
-"""Memory use of a test run, reported at the end and in tests/output/memory.json.
+"""Memory use of a test run.
+
+Reported at the end of the run and in tests/output/memory.json:
 
 - Per test, the firmware's and Xvfb's peak resident memory (VmHWM), recorded by
   the fixtures in conftest.py as user properties, so they reach the controller
@@ -13,10 +15,10 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import statistics
 import threading
 import time
-from pathlib import Path
 
 import pytest
 
@@ -30,7 +32,7 @@ def _children_map() -> dict[int, list[int]]:
         if not entry.name.isdigit():
             continue
         try:
-            stat = Path(entry.path, "stat").read_text()
+            stat = Path(entry.path, "stat").read_text(encoding="utf-8")
         except OSError:
             continue
         ppid = int(stat.rsplit(")", 1)[1].split()[1])
@@ -49,7 +51,11 @@ def _descendants(pid: int) -> list[int]:
 
 def _pss_kb(pid: int) -> int:
     try:
-        for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
+        for line in (
+            Path(f"/proc/{pid}/smaps_rollup")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        ):
             if line.startswith("Pss:"):
                 return int(line.split()[1])
     except OSError:
@@ -58,6 +64,8 @@ def _pss_kb(pid: int) -> int:
 
 
 class Sampler(threading.Thread):
+    """Samples the summed PSS of the run's processes, twice a second."""
+
     def __init__(self) -> None:
         super().__init__(daemon=True)
         self.root = os.getpid()
@@ -77,6 +85,8 @@ class Sampler(threading.Thread):
 
 
 class MemoryReport:
+    """The pytest plugin: collects each test's peaks and reports the run's."""
+
     def __init__(self, controller: bool) -> None:
         self.tests: dict[str, dict[str, int]] = {}
         self.sampler = Sampler() if controller else None
@@ -88,8 +98,11 @@ class MemoryReport:
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.when != "teardown":
             return
-        props = {k: v for k, v in report.user_properties
-                 if k in ("firmware_peak_kb", "xvfb_peak_kb") and v}
+        props = {
+            k: v
+            for k, v in report.user_properties
+            if k in ("firmware_peak_kb", "xvfb_peak_kb") and v
+        }
         if props:
             self.tests[report.nodeid] = props
 
@@ -98,36 +111,64 @@ class MemoryReport:
             return
         self.sampler.stop.set()
         self.sampler.join(timeout=2)
-        firmware = sorted(((v["firmware_peak_kb"], k) for k, v in self.tests.items()
-                           if "firmware_peak_kb" in v), reverse=True)
-        xvfb = [v["xvfb_peak_kb"] for v in self.tests.values() if "xvfb_peak_kb" in v]
+        firmware = sorted(
+            (
+                (v["firmware_peak_kb"], k)
+                for k, v in self.tests.items()
+                if "firmware_peak_kb" in v
+            ),
+            reverse=True,
+        )
+        xvfb = [
+            v["xvfb_peak_kb"]
+            for v in self.tests.values()
+            if "xvfb_peak_kb" in v
+        ]
         summary = {
             "run_peak_pss_kb": self.sampler.peak_kb,
             "run_peak_processes": self.sampler.peak_processes,
             "run_peak_at_s": round(self.sampler.peak_at, 1),
-            "firmware_peak_rss_kb": {"max": firmware[0][0] if firmware else 0,
-                                     "median": statistics.median(f for f, _ in firmware)
-                                     if firmware else 0},
+            "firmware_peak_rss_kb": {
+                "max": firmware[0][0] if firmware else 0,
+                "median": statistics.median(f for f, _ in firmware)
+                if firmware
+                else 0,
+            },
             "xvfb_peak_rss_kb": {"max": max(xvfb, default=0)},
             "tests": self.tests,
         }
         OUTPUT.parent.mkdir(exist_ok=True)
         OUTPUT.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
 
-        mb = lambda kb: f"{kb / 1024:.0f} MB"  # noqa: E731
+        def mb(kb: float) -> str:
+            return f"{kb / 1024:.0f} MB"
+
         tr = terminalreporter
         tr.section("memory")
-        tr.write_line(f"run peak (PSS of all processes it started): {mb(self.sampler.peak_kb)}, "
-                      f"{self.sampler.peak_processes} processes, at {self.sampler.peak_at:.0f}s")
+        tr.write_line(
+            "run peak (PSS of all processes it started):"
+            f" {mb(self.sampler.peak_kb)},"
+            f" {self.sampler.peak_processes} processes,"
+            f" at {self.sampler.peak_at:.0f}s"
+        )
         if firmware:
-            tr.write_line(f"firmware peak RSS: max {mb(firmware[0][0])}, "
-                          f"median {mb(summary['firmware_peak_rss_kb']['median'])}; "
-                          f"Xvfb max {mb(summary['xvfb_peak_rss_kb']['max'])}")
+            firmware_median = summary["firmware_peak_rss_kb"]["median"]
+            xvfb_max = summary["xvfb_peak_rss_kb"]["max"]
+            tr.write_line(
+                f"firmware peak RSS: max {mb(firmware[0][0])}, "
+                f"median {mb(firmware_median)}; Xvfb max {mb(xvfb_max)}"
+            )
             for kb, nodeid in firmware[:3]:
                 tr.write_line(f"  {mb(kb):>7}  {nodeid}")
-        tr.write_line(f"details: {OUTPUT.relative_to(Path.cwd()) if OUTPUT.is_relative_to(Path.cwd()) else OUTPUT}")
+        cwd = Path.cwd()
+        details = (
+            OUTPUT.relative_to(cwd) if OUTPUT.is_relative_to(cwd) else OUTPUT
+        )
+        tr.write_line(f"details: {details}")
 
 
 def pytest_configure(config: pytest.Config) -> None:
     controller = not hasattr(config, "workerinput")
-    config.pluginmanager.register(MemoryReport(controller), "memory_report_plugin")
+    config.pluginmanager.register(
+        MemoryReport(controller), "memory_report_plugin"
+    )

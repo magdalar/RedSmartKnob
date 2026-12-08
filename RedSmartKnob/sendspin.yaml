@@ -74,7 +74,9 @@ sensor:
     on_value:
       - lambda: |-
           float pos_secs = x / 1000.0;
-          float dur_secs = id(sendspin_duration).has_state() ? id(sendspin_duration).state / 1000.0 : 0.0;
+          float dur_secs = id(sendspin_duration).has_state()
+                               ? id(sendspin_duration).state / 1000.0
+                               : 0.0;
           id(handle_media_progress)->execute(pos_secs, dur_secs);
 
   - platform: sendspin
@@ -82,7 +84,9 @@ sensor:
     id: sendspin_duration
     on_value:
       - lambda: |-
-          float pos_secs = id(sendspin_progress).has_state() ? id(sendspin_progress).state / 1000.0 : 0.0;
+          float pos_secs = id(sendspin_progress).has_state()
+                               ? id(sendspin_progress).state / 1000.0
+                               : 0.0;
           float dur_secs = x / 1000.0;
           id(handle_media_progress)->execute(pos_secs, dur_secs);
 
@@ -174,8 +178,8 @@ script:
       new_media_player_id: std::string
     then:
       lambda: |-
-        // We need to cache it for the lifetime of the process, as set_entity_id takes the ptr.
-        // This can only be called once on_boot, so this should be safe.
+        // We need to cache it for the lifetime of the process, as set_entity_id takes
+        // the ptr. This can only be called once on_boot, so this should be safe.
         static const std::string new_entity = new_media_player_id;
         ESP_LOGI("sendspin", "Updating media player entity: %s", new_entity.c_str());
         id(ha_media_content_id)->set_entity_id(new_entity.c_str());

@@ -1,0 +1,12 @@
+# Python style: Google's (https://google.github.io/styleguide/pyguide.html).
+# Formatting is pyink's; scripts/style.sh runs it and pylint with .pylintrc.
+
+[tool.pyink]
+line-length = 80
+pyink-indentation = 4
+pyink-use-majority-quotes = true
+target-version = ["py312"]
+
+[tool.isort]
+profile = "google"
+src_paths = ["tests"]

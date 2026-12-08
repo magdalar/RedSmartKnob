@@ -1,4 +1,7 @@
-"""The fake HA entities (tests/fake_ha.py): their behaviour, and the loop through the firmware."""
+"""The fake HA entities (tests/fake_ha.py).
+
+Their behaviour, and the loop through the firmware.
+"""
 
 from __future__ import annotations
 
@@ -7,13 +10,23 @@ import re
 
 import pytest
 
-from conftest import Device, wait_for
-from fake_ha import (DEFAULT_PLAYER, FAKE_MA_CONFIG_ENTRY, MA_BROWSE_LIMIT, FakeFan, FakeLight,
-                     FakeMediaPlayer, FakeMusicLibrary, LibraryItem, ha_format, render_template,
-                     sample_library)
+from conftest import Device
+from conftest import wait_for
+from fake_ha import DEFAULT_PLAYER
+from fake_ha import FAKE_MA_CONFIG_ENTRY
+from fake_ha import FakeFan
+from fake_ha import FakeLight
+from fake_ha import FakeMediaPlayer
+from fake_ha import FakeMusicLibrary
+from fake_ha import ha_format
+from fake_ha import LibraryItem
+from fake_ha import MA_BROWSE_LIMIT
+from fake_ha import render_template
+from fake_ha import sample_library
 
 
 class Clock:
+
     def __init__(self) -> None:
         self.now = 1000.0
 
@@ -69,7 +82,9 @@ def test_player_volume_mute_shuffle() -> None:
 def test_player_play_media_starts_playlist() -> None:
     player = FakeMediaPlayer()
     player.handle("media_player.media_next_track", {})
-    player.handle("music_assistant.play_media", {"media_id": "library://playlist/7"})
+    player.handle(
+        "music_assistant.play_media", {"media_id": "library://playlist/7"}
+    )
     assert player.playlists_played == ["library://playlist/7"]
     assert player.state == "playing"
     assert player.index == 0
@@ -90,11 +105,21 @@ def test_light() -> None:
     assert light.state == "off"
 
 
-@pytest.mark.parametrize(("speed_count", "requested", "reported"), [
-    (3, 10, 33), (3, 40, 66), (3, 67, 100), (3, 100, 100),
-    (10, 1, 10), (10, 45, 50), (10, 100, 100),
-])
-def test_fan_snaps_to_its_speeds(speed_count: int, requested: int, reported: int) -> None:
+@pytest.mark.parametrize(
+    ("speed_count", "requested", "reported"),
+    [
+        (3, 10, 33),
+        (3, 40, 66),
+        (3, 67, 100),
+        (3, 100, 100),
+        (10, 1, 10),
+        (10, 45, 50),
+        (10, 100, 100),
+    ],
+)
+def test_fan_snaps_to_its_speeds(
+    speed_count: int, requested: int, reported: int
+) -> None:
     fan = FakeFan(speed_count=speed_count)
     fan.handle("fan.turn_on", {"percentage": str(requested)})
     assert (fan.state, fan.attributes["percentage"]) == ("on", reported)
@@ -131,13 +156,17 @@ async def test_firmware_action_updates_fake_entity(device: Device) -> None:
 
 # ----------------------------------------------------------- action responses
 
+
 def test_render_template_parses_literals_as_ha_does() -> None:
     assert render_template("{{ 20 + 5 }}", {}) == 25
     assert render_template("{{ {'a': [1, 2]} }}", {}) == {"a": [1, 2]}
     assert render_template("hello {{ name }}", {"name": "knob"}) == "hello knob"
     # JSON with true/false/null isn't a Python literal: it stays text.
     assert render_template("{{ {'ok': true} | to_json }}", {}) == '{"ok": true}'
-    assert render_template('{{ config_entry_id("media_player.x") }}', {}) == FAKE_MA_CONFIG_ENTRY
+    assert (
+        render_template('{{ config_entry_id("media_player.x") }}', {})
+        == FAKE_MA_CONFIG_ENTRY
+    )
 
 
 def test_render_template_strict_and_sandboxed() -> None:
@@ -151,17 +180,32 @@ def test_render_template_strict_and_sandboxed() -> None:
 def test_library_browse_levels() -> None:
     library = FakeMusicLibrary(sample_library(audiobooks=2, albums=1))
     root = library.browse()
-    assert [c["media_content_id"] for c in root["children"]][:3] == ["artists", "albums", "tracks"]
+    assert [c["media_content_id"] for c in root["children"]][:3] == [
+        "artists",
+        "albums",
+        "tracks",
+    ]
     books = library.browse("audiobooks", "music_assistant")
-    assert [c["title"] for c in books["children"]] == ["Audiobook 1", "Audiobook 2"]
-    assert books["children"][0]["can_play"] and not books["children"][0]["can_expand"]
-    assert library.browse("albums", "music_assistant")["children"][0]["can_expand"]
+    assert [c["title"] for c in books["children"]] == [
+        "Audiobook 1",
+        "Audiobook 2",
+    ]
+    assert (
+        books["children"][0]["can_play"]
+        and not books["children"][0]["can_expand"]
+    )
+    assert library.browse("albums", "music_assistant")["children"][0][
+        "can_expand"
+    ]
     with pytest.raises(LookupError, match="Media not found"):
         library.browse("nonsense", "music_assistant")
 
 
 def test_library_browse_stops_at_500_items() -> None:
-    items = [LibraryItem(f"Track {n}", "track", f"library://track/{n}") for n in range(600)]
+    items = [
+        LibraryItem(f"Track {n}", "track", f"library://track/{n}")
+        for n in range(600)
+    ]
     level = FakeMusicLibrary(items).browse("tracks", "music_assistant")
     assert len(level["children"]) == MA_BROWSE_LIMIT
 
@@ -178,12 +222,21 @@ def test_library_get_library_pages() -> None:
         library.get_library({**data, "config_entry_id": "other"})
 
 
-async def action_response(device: Device, action: str, limit: int = 30,
-                          response_template: str = "") -> str:
-    """Have the firmware call `action` (test_ha_action_response); return what it logged."""
+async def action_response(
+    device: Device, action: str, limit: int = 30, response_template: str = ""
+) -> str:
+    """Have the firmware call `action`; return what it logged.
+
+    Uses the test_ha_action_response hook.
+    """
     before = len(device.log())
-    await device.call("test_ha_action_response", ha_action=action, entity_id=DEFAULT_PLAYER,
-                      limit=limit, response_template=response_template)
+    await device.call(
+        "test_ha_action_response",
+        ha_action=action,
+        entity_id=DEFAULT_PLAYER,
+        limit=limit,
+        response_template=response_template,
+    )
 
     def logged() -> str | None:
         m = re.search(r"Action (response|failed): (.*)", device.log()[before:])
@@ -192,7 +245,11 @@ async def action_response(device: Device, action: str, limit: int = 30,
     line = await wait_for(logged, 10, f"the response to {action}")
     log = device.log()[before:]
     # The knob says what it called before any answer comes back.
-    assert -1 < log.find(f"Calling HA action {action} for {DEFAULT_PLAYER}") < log.find(line), log
+    assert (
+        -1
+        < log.find(f"Calling HA action {action} for {DEFAULT_PLAYER}")
+        < log.find(line)
+    ), log
     return line
 
 
@@ -201,7 +258,10 @@ async def test_firmware_gets_entity_action_response(device: Device) -> None:
     device.add_ha_entity(FakeMediaPlayer(library=FakeMusicLibrary()))
     line = await action_response(device, "media_player.browse_media")
     # The log cuts long lines, so check the start of it.
-    assert line.startswith('Action response: {"response":{"%s":{"title":"Music Assistant"' % DEFAULT_PLAYER), line
+    assert line.startswith(
+        'Action response: {"response":{"%s":{"title":"Music Assistant"'
+        % DEFAULT_PLAYER
+    ), line
     call = device.actions_named("media_player.browse_media")[-1]
     assert call.data["entity_id"] == DEFAULT_PLAYER
 
@@ -209,17 +269,28 @@ async def test_firmware_gets_entity_action_response(device: Device) -> None:
 @pytest.mark.asyncio
 async def test_firmware_gets_templated_response(device: Device) -> None:
     library = FakeMusicLibrary(sample_library(audiobooks=5))
-    device.ha_responders["music_assistant.get_library"] = lambda data: library.get_library(
-        {**data, "media_type": "audiobook", "offset": 1})
+    device.ha_responders["music_assistant.get_library"] = (
+        lambda data: library.get_library(
+            {**data, "media_type": "audiobook", "offset": 1}
+        )
+    )
     # Data templates turn the limit into a number and fill in the config entry;
     # the response template trims the result, and its JSON arrives as text.
     line = await action_response(
-        device, "music_assistant.get_library", limit=2,
-        response_template="{{ {'names': response['items'] | map(attribute='name') | list,"
-                          " 'more': true} | to_json }}")
+        device,
+        "music_assistant.get_library",
+        limit=2,
+        response_template=(
+            "{{ {'names': response['items'] | map(attribute='name') | list,"
+            " 'more': true} | to_json }}"
+        ),
+    )
     response = json.loads(line.removeprefix("Action response: "))["response"]
     assert isinstance(response, str), response
-    assert json.loads(response) == {"names": ["Audiobook 2", "Audiobook 3"], "more": True}
+    assert json.loads(response) == {
+        "names": ["Audiobook 2", "Audiobook 3"],
+        "more": True,
+    }
     call = device.actions_named("music_assistant.get_library")[-1]
     assert call.data_template["limit"] == "{{ 2 }}"
 

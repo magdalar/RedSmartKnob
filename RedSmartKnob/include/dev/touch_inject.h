@@ -22,7 +22,9 @@ using esphome::touchscreen::Touchscreen;
 // The touchscreen's listeners (LVGL's among them) are protected. A pointer to
 // the member, named through a subclass, reaches them without a cast.
 struct ListenerAccess : Touchscreen {
-  static std::vector<TouchListener *> &of(Touchscreen *ts) { return ts->*(&ListenerAccess::touch_listeners_); }
+  static std::vector<TouchListener*>& of(Touchscreen* ts) {
+    return ts->*(&ListenerAccess::touch_listeners_);
+  }
 };
 
 struct State {
@@ -30,32 +32,30 @@ struct State {
   TouchPoint point{};
 };
 
-inline State &state() {
+inline State& state() {
   static State s;
   return s;
 }
 
-inline void deliver(Touchscreen *ts, bool first) {
+inline void deliver(Touchscreen* ts, bool first) {
   TouchPoints_t points{state().point};
   ts->get_update_trigger()->trigger(points);
-  for (auto *l : ListenerAccess::of(ts))
-    l->update(points);
+  for (auto* l : ListenerAccess::of(ts)) l->update(points);
   if (first) {
     ts->get_touch_trigger()->trigger(state().point, points);
-    for (auto *l : ListenerAccess::of(ts))
-      l->touch(state().point);
+    for (auto* l : ListenerAccess::of(ts)) l->touch(state().point);
   }
 }
 
 inline void set_point(int x, int y) {
-  auto &p = state().point;
+  auto& p = state().point;
   p.x_prev = p.x;
   p.y_prev = p.y;
   p.x = p.x_raw = x;
   p.y = p.y_raw = y;
 }
 
-inline void press(Touchscreen *ts, int x, int y) {
+inline void press(Touchscreen* ts, int x, int y) {
   bool first = !state().pressed;
   if (first) {
     state().point = TouchPoint{};
@@ -63,12 +63,13 @@ inline void press(Touchscreen *ts, int x, int y) {
     state().point.y_org = y;
   }
   set_point(x, y);
-  state().point.state = first ? esphome::touchscreen::STATE_PRESSED : esphome::touchscreen::STATE_UPDATED;
+  state().point.state = first ? esphome::touchscreen::STATE_PRESSED
+                              : esphome::touchscreen::STATE_UPDATED;
   state().pressed = true;
   deliver(ts, first);
 }
 
-inline void move(Touchscreen *ts, int x, int y) {
+inline void move(Touchscreen* ts, int x, int y) {
   if (!state().pressed) {
     press(ts, x, y);
     return;
@@ -78,17 +79,14 @@ inline void move(Touchscreen *ts, int x, int y) {
   deliver(ts, false);
 }
 
-inline void release(Touchscreen *ts) {
-  if (!state().pressed)
-    return;
+inline void release(Touchscreen* ts) {
+  if (!state().pressed) return;
   state().pressed = false;
   TouchPoints_t none;
   ts->get_update_trigger()->trigger(none);
-  for (auto *l : ListenerAccess::of(ts))
-    l->update(none);
+  for (auto* l : ListenerAccess::of(ts)) l->update(none);
   ts->get_release_trigger()->trigger();
-  for (auto *l : ListenerAccess::of(ts))
-    l->release();
+  for (auto* l : ListenerAccess::of(ts)) l->release();
 }
 
 }  // namespace touch_inject

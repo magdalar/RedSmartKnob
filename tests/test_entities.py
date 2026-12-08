@@ -1,4 +1,4 @@
-"""The device's own entities, as Home Assistant sees them, and their saved values."""
+"""The device's own entities, as HA sees them, and their saved values."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import json
 
 import pytest
 
-from conftest import GOLDEN_DIR, Device
+from conftest import Device
+from conftest import GOLDEN_DIR
 
 pytestmark = pytest.mark.asyncio
 
@@ -60,33 +61,52 @@ def theme_colour(device: Device) -> tuple[float, float, float]:
 async def test_saved_settings_survive_restart(device: Device) -> None:
     await device.settle(1)
     for object_id, value in SAVED_SETTINGS:
-        assert device.state_of(object_id) != value, f"{object_id} already has the test value"
+        assert (
+            device.state_of(object_id) != value
+        ), f"{object_id} already has the test value"
         command(device, object_id, value)
         await device.wait_for_state(object_id, value)
-    device.client.light_command(device.entities["theme_accent_color"].key, state=True,
-                                rgb=THEME_COLOUR)
+    device.client.light_command(
+        device.entities["theme_accent_color"].key, state=True, rgb=THEME_COLOUR
+    )
     await device.settle(1)
     assert theme_colour(device) == THEME_COLOUR
 
     device.press_button("restart")
     await device.wait_for_restart()
     await device.settle(1)
-    lost = {object_id: (value, device.state_of(object_id)) for object_id, value in SAVED_SETTINGS
-            if device.state_of(object_id) != value}
+    lost = {
+        object_id: (value, device.state_of(object_id))
+        for object_id, value in SAVED_SETTINGS
+        if device.state_of(object_id) != value
+    }
     assert lost == {}, "settings lost in the restart (wanted, got)"
     assert theme_colour(device) == THEME_COLOUR
 
 
 # What HA sees of an entity, beyond its type and name. Text max_length is left
 # out because tests/host/controls.yaml shortens it.
-DESCRIBED = ("entity_category", "icon", "unit_of_measurement", "device_class", "state_class",
-             "disabled_by_default", "options", "min_value", "max_value", "step", "mode",
-             "supported_color_modes")
+DESCRIBED = (
+    "entity_category",
+    "icon",
+    "unit_of_measurement",
+    "device_class",
+    "state_class",
+    "disabled_by_default",
+    "options",
+    "min_value",
+    "max_value",
+    "step",
+    "mode",
+    "supported_color_modes",
+)
 
 
 def describe(entity: object) -> dict[str, object]:
-    out: dict[str, object] = {"type": type(entity).__name__.removesuffix("Info"),
-                              "name": entity.name}
+    out: dict[str, object] = {
+        "type": type(entity).__name__.removesuffix("Info"),
+        "name": entity.name,
+    }
     for attr in DESCRIBED:
         value = getattr(entity, attr, None)
         if value is None or value == "" or value == []:
@@ -100,13 +120,20 @@ def describe(entity: object) -> dict[str, object]:
 
 
 @pytest.mark.host_only("the devices have their own hardware entities")
-async def test_entities_match_snapshot(device: Device, request: pytest.FixtureRequest) -> None:
+async def test_entities_match_snapshot(
+    device: Device, request: pytest.FixtureRequest
+) -> None:
     # Changes to the entities are fine, but should be deliberate: they show up
     # here for review. After an intended change: scripts/test.sh --
     # --update-golden, check the diff, and say so in the PR.
-    actual = {object_id: describe(e) for object_id, e in sorted(device.entities.items())}
+    actual = {
+        object_id: describe(e)
+        for object_id, e in sorted(device.entities.items())
+    }
     path = GOLDEN_DIR / "entities.json"
-    text = json.dumps(actual, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+    text = (
+        json.dumps(actual, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+    )
     if request.config.getoption("--update-golden") or not path.exists():
         path.write_text(text)
         if not request.config.getoption("--update-golden"):
@@ -115,7 +142,13 @@ async def test_entities_match_snapshot(device: Device, request: pytest.FixtureRe
     expected = json.loads(path.read_text())
     added = sorted(set(actual) - set(expected))
     removed = sorted(set(expected) - set(actual))
-    changed = {k: {"was": expected[k], "now": actual[k]}
-               for k in sorted(set(actual) & set(expected)) if actual[k] != expected[k]}
+    changed = {
+        k: {"was": expected[k], "now": actual[k]}
+        for k in sorted(set(actual) & set(expected))
+        if actual[k] != expected[k]
+    }
     assert not (added or removed or changed), json.dumps(
-        {"added": added, "removed": removed, "changed": changed}, indent=2, ensure_ascii=False)
+        {"added": added, "removed": removed, "changed": changed},
+        indent=2,
+        ensure_ascii=False,
+    )

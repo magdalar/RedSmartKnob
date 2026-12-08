@@ -165,8 +165,8 @@ script:
       - lambda: |-
           const float position = id(local_track_position);
           const float duration = id(local_track_duration);
-          if (std::isfinite(position) && std::isfinite(duration)
-              && position >= 0 && duration > 0) {
+          if (std::isfinite(position) && std::isfinite(duration) && position >= 0 &&
+              duration > 0) {
             id(handle_media_progress)->execute(position, duration);
           }
 
@@ -176,10 +176,11 @@ script:
       new_media_player_id: std::string
     then:
       lambda: |-
-        // We need to cache it for the lifetime of the process, as set_entity_id takes the ptr.
-        // This can only be called once on_boot, so this should be safe.
+        // We need to cache it for the lifetime of the process, as set_entity_id takes
+        // the ptr. This can only be called once on_boot, so this should be safe.
         static const std::string new_entity = new_media_player_id;
-        ESP_LOGI("mediaplayer", "Updating media player entity: %s", new_entity.c_str());
+        ESP_LOGI("mediaplayer", "Updating media player entity: %s",
+                 new_entity.c_str());
         id(music_state)->set_entity_id(new_entity.c_str());
         id(ha_media_content_id)->set_entity_id(new_entity.c_str());
         id(track_name)->set_entity_id(new_entity.c_str());

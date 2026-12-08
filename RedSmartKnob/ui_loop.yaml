@@ -131,7 +131,7 @@ script:
     then:
       - lambda: |-
           std::vector<std::string>& pages = id(ui_pages);
-          pages.clear(); // Empty the array
+          pages.clear();  // Empty the array
 
           // Add base pages
           pages.push_back("time");
@@ -161,7 +161,7 @@ script:
     then:
       - light.turn_on: back_light
       - delay: !lambda |-
-          return (uint32_t) (id(screen_timeout_seconds).state * 1000.0f);
+          return (uint32_t)(id(screen_timeout_seconds).state * 1000.0f);
       - light.turn_off: back_light
 
   - id: screen_off
@@ -191,14 +191,15 @@ script:
     then:
       - script.execute: standby_screen_activity
       - delay: !lambda |-
-          return (uint32_t) (id(idle_timeout_seconds).state * 1000.0f);
+          return (uint32_t)(id(idle_timeout_seconds).state * 1000.0f);
       # Then, check if we need to return to the default page
       - if:
           condition:
             lambda: |-
               return (id(active_popup_enum).current_option() != "none") ||
                      // This will always trigger for "time_or_media"
-                     (id(current_page_enum).current_option() != id(idle_page_preference).current_option());
+                     (id(current_page_enum).current_option() !=
+                      id(idle_page_preference).current_option());
           then:
             - logger.log: "Idle timeout reached, reverting to default page."
             - script.execute: navigate_to_idle
@@ -260,11 +261,15 @@ script:
           const uint32_t duration = (direction == "FADE_OUT") ? 100 : 150;
 
           // 2. Map the string target to your actual LVGL page IDs
-          lv_obj_t *page_ptr = nullptr;
-          if (target == "time") page_ptr = id(page_time).obj;
-          else if (target == "media") page_ptr = id(page_media_overlay).obj;
-          else if (target == "playlists") page_ptr = id(page_media_playlists).obj;
-          else if (target == "light_fan") page_ptr = id(page_light_fan).obj;
+          lv_obj_t* page_ptr = nullptr;
+          if (target == "time")
+            page_ptr = id(page_time).obj;
+          else if (target == "media")
+            page_ptr = id(page_media_overlay).obj;
+          else if (target == "playlists")
+            page_ptr = id(page_media_playlists).obj;
+          else if (target == "light_fan")
+            page_ptr = id(page_light_fan).obj;
           // Popups are also supported in internal_navigate_to_animated
           else if (target == "media_controls") page_ptr = id(page_media_controls).obj;
           else if (target == "menu") page_ptr = id(page_menu).obj;

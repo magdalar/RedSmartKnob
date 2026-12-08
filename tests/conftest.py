@@ -12,24 +12,31 @@ See tests/README.md for how to build the firmware and run the tests.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator, Callable, Iterator
 import json
 import os
+from pathlib import Path
 import re
 import socket
 import subprocess
 import time
-from collections.abc import AsyncIterator, Callable, Iterator
-from pathlib import Path
 
+from aioesphomeapi import APIClient
+from aioesphomeapi import EntityInfo
+from aioesphomeapi import EntityState
+from aioesphomeapi import HomeassistantServiceCall
+from aioesphomeapi import UserService
+from PIL import Image
+from PIL import ImageChops
 import pytest
 import pytest_asyncio
-from aioesphomeapi import (APIClient, EntityInfo, EntityState, HomeassistantServiceCall,
-                           UserService)
-from PIL import Image, ImageChops
-from Xlib import X, display as xdisplay
+from Xlib import display as xdisplay
+from Xlib import X
 from Xlib.ext import xtest
 
-from fake_ha import FakeEntity, ha_format, render_template
+from fake_ha import FakeEntity
+from fake_ha import ha_format
+from fake_ha import render_template
 from image_server import ImageServer
 
 pytest_plugins = ["memory_report"]
@@ -51,40 +58,68 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--firmware",
         default=str(TESTS_DIR / "host/.esphome/knob-host"),
-        help="host firmware built from tests/host/controls.yaml (scripts/test.sh copies it here)",
+        help=(
+            "host firmware built from tests/host/controls.yaml"
+            " (scripts/test.sh copies it here)"
+        ),
     )
     parser.addoption(
         "--device",
         metavar="ADDRESS",
-        help="run on a knob flashed with a *.dev.yaml config, at this address (HTTP, port 80), "
-             "instead of the host firmware; see tests/README.md",
+        help=(
+            "run on a knob flashed with a *.dev.yaml config, at this address"
+            " (HTTP, port 80), instead of the host firmware;"
+            " see tests/README.md"
+        ),
     )
     parser.addoption(
         "--device-api",
         metavar="HOST:PORT",
-        help="where the knob's native API answers (default: the --device address, port 6053)",
+        help=(
+            "where the knob's native API answers"
+            " (default: the --device address, port 6053)"
+        ),
     )
     parser.addoption(
         "--device-secrets",
         metavar="SECRETS_YAML",
-        help="the secrets.yaml the knob was built with, for its api_encryption_key",
+        help=(
+            "the secrets.yaml the knob was built with,"
+            " for its api_encryption_key"
+        ),
     )
     parser.addoption(
         "--update-golden",
         action="store_true",
-        help="write screenshots to tests/golden/ instead of comparing against them",
+        help=(
+            "write screenshots to tests/golden/"
+            " instead of comparing against them"
+        ),
     )
 
 
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Run @pytest.mark.long tests first: started last, they'd hold up the end of a run.
-    With --device, skip the @pytest.mark.host_only tests."""
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Order and skip tests.
+
+    Run @pytest.mark.long tests first: started last, they'd hold up the end of
+    a run. With --device, skip the @pytest.mark.host_only tests.
+    """
     items.sort(key=lambda item: item.get_closest_marker("long") is None)
     if config.getoption("--device"):
         for item in items:
             if marker := item.get_closest_marker("host_only"):
-                item.add_marker(pytest.mark.skip(
-                    reason="host only: " + (marker.args[0] if marker.args else "needs the host build")))
+                item.add_marker(
+                    pytest.mark.skip(
+                        reason="host only: "
+                        + (
+                            marker.args[0]
+                            if marker.args
+                            else "needs the host build"
+                        )
+                    )
+                )
 
 
 # --------------------------------------------------------------------------- X
@@ -98,8 +133,17 @@ class XServer:
         self.proc = subprocess.Popen(
             # -noreset: by default Xvfb resets when its last client leaves,
             # and a SIGTERM that lands during that reset can go unheard.
-            ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", f"{SCREEN[0]}x{SCREEN[1]}x24",
-             "-nolisten", "tcp", "-noreset"],
+            [
+                "Xvfb",
+                "-displayfd",
+                str(write_fd),
+                "-screen",
+                "0",
+                f"{SCREEN[0]}x{SCREEN[1]}x24",
+                "-nolisten",
+                "tcp",
+                "-noreset",
+            ],
             pass_fds=[write_fd],
             stderr=subprocess.DEVNULL,
         )
@@ -134,7 +178,8 @@ class XServer:
         self.proc.terminate()
         try:
             self.proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:  # a slow display shouldn't fail a passed test
+        # a slow display shouldn't fail a passed test
+        except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait(timeout=5)
 
@@ -143,7 +188,7 @@ class XServer:
 
 
 class Device:
-    """The host firmware plus the fake Home Assistant connected to it, across reboots.
+    """The host firmware and a fake Home Assistant connected to it.
 
     Like a real device and a real HA, the firmware's saved settings (its
     ESPHOME_PREFDIR) and HA's entity states last for the whole test. What the
@@ -152,7 +197,9 @@ class Device:
     log of every boot goes to tests/output/<test>.log.
     """
 
-    def __init__(self, firmware: Path, x: XServer, prefdir: Path, log_path: Path) -> None:
+    def __init__(
+        self, firmware: Path, x: XServer, prefdir: Path, log_path: Path
+    ) -> None:
         self.firmware = firmware
         self.x = x
         self.prefdir = prefdir
@@ -163,20 +210,28 @@ class Device:
         # The API port, chosen per device so tests can run in parallel; the
         # firmware reads it from KNOB_API_PORT (tests/host/controls.yaml).
         self.port = free_port()
-        self.peak_rss_kb = 0  # the firmware's peak resident memory, over all boots
-        # Regexes for error lines a test expects (expect_errors), which errors() skips.
+        # the firmware's peak resident memory, over all boots
+        self.peak_rss_kb = 0
+        # Regexes for error lines a test expects (expect_errors), which errors()
+        # skips.
         self.expected_errors: list[re.Pattern[str]] = []
-        # Entity state the fake HA serves: {(entity_id, attribute or None): state}.
+        # Entity state the fake HA serves: {(entity_id, attribute or None):
+        # state}.
         self.ha_states: dict[tuple[str, str | None], str] = {}
-        # Fake HA entities that react to actions (tests/fake_ha.py), by entity id.
+        # Fake HA entities that react to actions (tests/fake_ha.py), by entity
+        # id.
         self.ha_entities: dict[str, FakeEntity] = {}
-        # Responses to actions not aimed at an entity (music_assistant.get_library):
-        # {action: function of the action's data}. Raise in it to fail the action.
-        self.ha_responders: dict[str, Callable[[dict[str, object]], object]] = {}
+        # Responses to actions not aimed at an entity
+        # (music_assistant.get_library): {action: function of the action's
+        # data}. Raise in it to fail the action.
+        self.ha_responders: dict[str, Callable[[dict[str, object]], object]] = (
+            {}
+        )
         self._reset_connection()
 
     def _reset_connection(self) -> None:
-        # In the order the device subscribed, which is the order HA sends updates in.
+        # In the order the device subscribed, which is the order HA sends
+        # updates in.
         self.subscriptions: list[tuple[str, str | None]] = []
         self.actions: list[HomeassistantServiceCall] = []
         self.services: dict[str, UserService] = {}
@@ -186,32 +241,47 @@ class Device:
     # -- power
 
     async def boot(self, connect: bool = True) -> None:
-        """Start the firmware, and connect the fake HA to it unless `connect` is False."""
+        """Start the firmware; connect the fake HA unless `connect` is False."""
         if _port_open(self.port):
             pytest.fail(f"port {self.port} is in use")
         self._reset_connection()
         self.boots += 1
-        env = dict(os.environ, DISPLAY=self.x.name, ESPHOME_PREFDIR=str(self.prefdir),
-                   SDL_AUDIODRIVER="dummy", KNOB_API_PORT=str(self.port))
+        env = dict(
+            os.environ,
+            DISPLAY=self.x.name,
+            ESPHOME_PREFDIR=str(self.prefdir),
+            SDL_AUDIODRIVER="dummy",
+            KNOB_API_PORT=str(self.port),
+        )
         with self.log_path.open("a") as log:
             log.write(f"===== boot {self.boots} =====\n")
             log.flush()
-            self.proc = subprocess.Popen([str(self.firmware)], stdout=log,
-                                         stderr=subprocess.STDOUT, env=env)
+            self.proc = subprocess.Popen(
+                [str(self.firmware)],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env=env,
+            )
         proc = self.proc
-        await wait_for(lambda: proc.poll() is not None or _port_open(self.port), 15,
-                       "the firmware's API port")
+        await wait_for(
+            lambda: proc.poll() is not None or _port_open(self.port),
+            15,
+            "the firmware's API port",
+        )
         if proc.poll() is not None:
-            pytest.fail(f"firmware exited with {proc.returncode}; see {self.log_path}")
+            pytest.fail(
+                f"firmware exited with {proc.returncode}; see {self.log_path}"
+            )
         if connect:
             await self.connect_ha()
 
     def _api_client(self) -> APIClient:
-        # The name dev builds let in while a test run holds the knob (test_hold).
+        # The name dev builds let in while a test run holds the knob
+        # (test_hold).
         return APIClient("127.0.0.1", self.port, None, client_info=TEST_CLIENT)
 
     async def connect_ha(self) -> None:
-        """Connect the fake HA, as HA does when it starts or the device appears."""
+        """Connect the fake HA, as HA does when it starts or sees the device."""
         assert self.client is None, "the fake HA is already connected"
         self._reset_connection()
         client = self.client = self._api_client()
@@ -226,13 +296,18 @@ class Device:
             if key not in self.subscriptions:
                 self.subscriptions.append(key)
             if key in self.ha_states:
-                client.send_home_assistant_state(entity_id, attribute, self.ha_states[key])
+                client.send_home_assistant_state(
+                    entity_id, attribute, self.ha_states[key]
+                )
 
         client.subscribe_service_calls(self._on_action)
         client.subscribe_home_assistant_states(on_state_sub, on_state_sub)
 
     async def disconnect_ha(self) -> None:
-        """Disconnect the fake HA, as when HA restarts. The firmware keeps running."""
+        """Disconnect the fake HA, as when HA restarts.
+
+        The firmware keeps running.
+        """
         assert self.client is not None, "the fake HA isn't connected"
         await self.client.disconnect()
         self.client = None
@@ -248,7 +323,8 @@ class Device:
             gone = self.proc is None or self.proc.poll() is not None
             try:
                 await self.client.disconnect(force=gone)
-            except Exception:  # the firmware may have gone mid-request
+            # The firmware may have gone mid-request.
+            except Exception:  # pylint: disable=broad-exception-caught
                 pass
             self.client = None
         if self.proc is not None and self.proc.poll() is None:
@@ -259,7 +335,10 @@ class Device:
                 self.proc.kill()
 
     async def power_cycle(self) -> None:
-        """Pull the plug and boot again: whatever the firmware hasn't saved yet is lost."""
+        """Pull the plug and boot again.
+
+        Whatever the firmware hasn't saved yet is lost.
+        """
         self._note_peak()
         if self.proc is not None and self.proc.poll() is None:
             self.proc.kill()
@@ -274,35 +353,48 @@ class Device:
         process with exit code 0; this boots it again, as the bootloader would.
         """
         proc = self.proc
-        await wait_for(lambda: proc.poll() is not None, timeout, "the firmware to restart")
-        assert proc.returncode == 0, f"firmware exited with {proc.returncode}; see {self.log_path}"
+        await wait_for(
+            lambda: proc.poll() is not None, timeout, "the firmware to restart"
+        )
+        assert (
+            proc.returncode == 0
+        ), f"firmware exited with {proc.returncode}; see {self.log_path}"
         await self.shutdown()
         await self.boot()
 
     # -- logs
 
     def log(self) -> str:
-        return re.sub(r"\x1b\[[0-9;]*m", "", self.log_path.read_text(errors="replace"))
+        return re.sub(
+            r"\x1b\[[0-9;]*m", "", self.log_path.read_text(errors="replace")
+        )
 
     def errors(self) -> list[str]:
         """Error lines in the log, apart from those the test expects."""
-        return [line for line in self.log().splitlines() if "[E][" in line
-                and not any(p.search(line) for p in self.expected_errors)]
+        return [
+            line
+            for line in self.log().splitlines()
+            if "[E][" in line
+            and not any(p.search(line) for p in self.expected_errors)
+        ]
 
     def expect_errors(self, *patterns: str) -> None:
-        """Let error lines matching these regexes through the end-of-test check."""
+        """Let error lines matching these regexes past the end-of-test check."""
         self.expected_errors += [re.compile(p) for p in patterns]
 
     # -- Home Assistant side
 
-    def set_ha_state(self, entity_id: str, state: str, **attributes: object) -> None:
-        """Set an entity's state and attributes, as HA would, and push what the device follows.
+    def set_ha_state(
+        self, entity_id: str, state: str, **attributes: object
+    ) -> None:
+        """Set an entity's state and attributes, as HA would.
 
-        Like HA's ESPHome integration, a subscription is only sent an update when
-        something it cares about changed: the state, for a state subscription; for
-        an attribute subscription, the state or that attribute. Attribute values
-        are formatted as HA formats them (`fake_ha.ha_format`); a None attribute
-        is removed and not sent.
+        Push what the device follows. Like HA's ESPHome integration, a
+        subscription is only sent an update when something it cares about
+        changed: the state, for a state subscription; for an attribute
+        subscription, the state or that attribute. Attribute values are
+        formatted as HA formats them (`fake_ha.ha_format`); a None attribute is
+        removed and not sent.
         """
         state_changed = self.ha_states.get((entity_id, None)) != state
         self.ha_states[(entity_id, None)] = state
@@ -321,16 +413,21 @@ class Device:
             return
         for key in self.subscriptions:
             if key in changed:
-                self.client.send_home_assistant_state(key[0], key[1], self.ha_states[key])
+                self.client.send_home_assistant_state(
+                    key[0], key[1], self.ha_states[key]
+                )
 
     def add_ha_entity(self, entity: FakeEntity) -> FakeEntity:
-        """Have the fake HA serve `entity` and apply the actions the device calls on it."""
+        """Have the fake HA serve `entity` and apply the device's actions."""
         self.ha_entities[entity.entity_id] = entity
         self.publish(entity)
         return entity
 
     def publish(self, entity: FakeEntity) -> None:
-        """Push an entity's current state, e.g. after a test changed it "remotely"."""
+        """Push an entity's current state, e.g.
+
+        after a test changed it "remotely".
+        """
         self.set_ha_state(entity.entity_id, entity.state, **entity.attributes)
 
     def _on_action(self, call: HomeassistantServiceCall) -> None:
@@ -341,17 +438,24 @@ class Device:
         if call.call_id:  # the device waits to hear how it went
             self._respond(call, entity)
 
-    def _respond(self, call: HomeassistantServiceCall, entity: FakeEntity | None) -> None:
-        """Answer an action as HA's ESPHome integration does (`on_success`/`on_error`).
+    def _respond(
+        self, call: HomeassistantServiceCall, entity: FakeEntity | None
+    ) -> None:
+        """Answer an action as HA's ESPHome integration does.
 
-        HA renders `data_template` into the data, calls the action, renders
+        For an action called with `on_success`/`on_error`, HA renders
+        `data_template` into the data, calls the action, renders
         `response_template` (strictly) with the result as `response`, and sends
         {"response": ...} as JSON; a failure sends its message instead.
         """
         try:
             data: dict[str, object] = dict(call.data)
-            data.update({key: render_template(value, call.variables)
-                         for key, value in call.data_template.items()})
+            data.update(
+                {
+                    key: render_template(value, call.variables)
+                    for key, value in call.data_template.items()
+                }
+            )
             payload = b""
             if call.wants_response:
                 if call.service in self.ha_responders:
@@ -361,32 +465,51 @@ class Device:
                 else:
                     raise LookupError(f"nothing answers {call.service}")
                 if call.response_template:
-                    result = render_template(call.response_template, {"response": result},
-                                             strict=True)
+                    result = render_template(
+                        call.response_template,
+                        {"response": result},
+                        strict=True,
+                    )
                 payload = json.dumps({"response": result}).encode()
-        except Exception as ex:  # noqa: BLE001 (any failure goes back to the device)
-            self.client.send_homeassistant_action_response(call.call_id, False, str(ex))
+        # Any failure goes back to the device.
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            self.client.send_homeassistant_action_response(
+                call.call_id, False, str(ex)
+            )
             return
-        self.client.send_homeassistant_action_response(call.call_id, True, "", payload)
+        self.client.send_homeassistant_action_response(
+            call.call_id, True, "", payload
+        )
 
     def actions_named(self, name: str) -> list[HomeassistantServiceCall]:
         return [a for a in self.actions if a.service == name]
 
-    async def wait_for_action(self, name: str, timeout: float = 5) -> HomeassistantServiceCall:
-        return await wait_for(lambda: next(iter(self.actions_named(name)), None), timeout,
-                              f"HA action {name}")
+    async def wait_for_action(
+        self, name: str, timeout: float = 5
+    ) -> HomeassistantServiceCall:
+        return await wait_for(
+            lambda: next(iter(self.actions_named(name)), None),
+            timeout,
+            f"HA action {name}",
+        )
 
     # -- device side
 
     async def call(self, action: str, **data: object) -> None:
-        """Call one of the API actions (test hooks in tests/host/controls.yaml)."""
+        """Call an API action (the test hooks in tests/host/controls.yaml)."""
         await self.client.execute_service(self.services[action], data)
 
     async def call_for_response(self, action: str, **data: object) -> object:
-        """Call an API action that responds, and return its JSON (None for a status only)."""
-        response = await self.client.execute_service(self.services[action], data, return_response=True)
+        """Call an API action that responds; return its JSON, or None."""
+        response = await self.client.execute_service(
+            self.services[action], data, return_response=True
+        )
         assert response is not None and response.success, response
-        return json.loads(response.response_data) if response.response_data else None
+        return (
+            json.loads(response.response_data)
+            if response.response_data
+            else None
+        )
 
     def press_button(self, object_id: str) -> None:
         self.client.button_command(self.entities[object_id].key)
@@ -395,9 +518,17 @@ class Device:
         state = self.states.get(self.entities[object_id].key)
         return getattr(state, "state", None)
 
-    async def wait_for_state(self, object_id: str, value: object, timeout: float = 5) -> None:
-        await wait_for(lambda: self.state_of(object_id) == value, timeout,
-                       lambda: f"{object_id} == {value!r} (is {self.state_of(object_id)!r})")
+    async def wait_for_state(
+        self, object_id: str, value: object, timeout: float = 5
+    ) -> None:
+        await wait_for(
+            lambda: self.state_of(object_id) == value,
+            timeout,
+            lambda: (
+                f"{object_id} == {value!r}"
+                f" (is {self.state_of(object_id)!r})"
+            ),
+        )
 
     async def knob_to_page(self, page: str) -> None:
         """Turn the knob forward, a step at a time, until `page` is shown.
@@ -412,8 +543,11 @@ class Device:
             if current == page:
                 break
             await self.call("test_knob_left")
-            await wait_for(lambda: self.state_of("current_page") != current, 5,
-                           lambda: f"the page to change from {current}")
+            await wait_for(
+                lambda was=current: self.state_of("current_page") != was,
+                5,
+                lambda was=current: f"the page to change from {was}",
+            )
         await self.wait_for_state("current_page", page)
         await self.wait_for_state("currently_active_popup", "none")
 
@@ -446,33 +580,52 @@ class Device:
         """
         seen = self._log_count("Touch at (")
         self.x.press(x, y)
-        await wait_for(lambda: self._log_count("Touch at (") > seen, 10,
-                       f"the firmware to see the touch at ({x}, {y})")
+        await wait_for(
+            lambda: self._log_count("Touch at (") > seen,
+            10,
+            f"the firmware to see the touch at ({x}, {y})",
+        )
 
     async def release(self) -> None:
-        """Lift the finger, once LVGL has read where it is, and wait for the firmware to see it."""
+        """Lift the finger once LVGL has read it; wait for the firmware."""
         await self.caught_up()
         seen = self._log_count("Touch released")
         self.x.release()
-        await wait_for(lambda: self._log_count("Touch released") > seen, 10,
-                       "the firmware to see the release")
+        await wait_for(
+            lambda: self._log_count("Touch released") > seen,
+            10,
+            "the firmware to see the release",
+        )
 
     async def tap(self, x: int, y: int, hold: float = 0.15) -> None:
-        """A tap. The host build has no long press (tests/host/controls.yaml),
-        so a hold that a stalled loop stretches still clicks."""
+        """A tap.
+
+        The host build has no long press (tests/host/controls.yaml), so a hold
+        that a stalled loop stretches still clicks.
+        """
         await self.press(x, y)
         await asyncio.sleep(hold)
         await self.release()
 
-    async def swipe(self, start: tuple[int, int], end: tuple[int, int],
-                    duration: float = 0.3, steps: int = 60) -> None:
-        """Drag with continuous motion; LVGL drops a gesture if a read sees no movement."""
+    async def swipe(
+        self,
+        start: tuple[int, int],
+        end: tuple[int, int],
+        duration: float = 0.3,
+        steps: int = 60,
+    ) -> None:
+        """Drag with continuous motion.
+
+        LVGL drops a gesture if a read sees no movement.
+        """
         await self.press(*start)
         await self.caught_up()
         for i in range(1, steps + 1):
             await asyncio.sleep(duration / steps)
-            self.x.move(start[0] + (end[0] - start[0]) * i // steps,
-                        start[1] + (end[1] - start[1]) * i // steps)
+            self.x.move(
+                start[0] + (end[0] - start[0]) * i // steps,
+                start[1] + (end[1] - start[1]) * i // steps,
+            )
         await self.release()
 
     async def settle(self, seconds: float = 1.0) -> None:
@@ -480,14 +633,20 @@ class Device:
         await asyncio.sleep(seconds)
 
 
-async def wait_for(predicate: Callable[[], object], timeout: float,
-                   what: str | Callable[[], str]) -> object:
+async def wait_for(
+    predicate: Callable[[], object],
+    timeout: float,
+    what: str | Callable[[], str],
+) -> object:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if result := predicate():
             return result
         await asyncio.sleep(0.05)
-    raise AssertionError(f"timed out after {timeout}s waiting for {what() if callable(what) else what}")
+    raise AssertionError(
+        f"timed out after {timeout}s waiting for"
+        f" {what() if callable(what) else what}"
+    )
 
 
 def free_port() -> int:
@@ -499,7 +658,9 @@ def free_port() -> int:
 def peak_rss_kb(pid: int) -> int:
     """A process's peak resident memory (VmHWM), or 0 once it's gone."""
     try:
-        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+        for line in (
+            Path(f"/proc/{pid}/status").read_text(encoding="utf-8").splitlines()
+        ):
             if line.startswith("VmHWM:"):
                 return int(line.split()[1])
     except OSError:
@@ -512,8 +673,8 @@ def _port_open(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
-@pytest.fixture(scope="session")
-def firmware(request: pytest.FixtureRequest) -> Path:
+@pytest.fixture(name="firmware", scope="session")
+def fixture_firmware(request: pytest.FixtureRequest) -> Path:
     path = Path(request.config.getoption("--firmware"))
     if not path.exists():
         pytest.skip(f"host firmware not built: {path} (see tests/README.md)")
@@ -532,15 +693,22 @@ def image_server() -> Iterator[ImageServer]:
 def xserver(request: pytest.FixtureRequest) -> Iterator[XServer]:
     x = XServer()
     yield x
-    request.node.user_properties.append(("xvfb_peak_kb", peak_rss_kb(x.proc.pid)))
+    request.node.user_properties.append(
+        ("xvfb_peak_kb", peak_rss_kb(x.proc.pid))
+    )
     x.close()
 
 
-@pytest_asyncio.fixture(loop_scope="session", scope="session")
-async def knob(request: pytest.FixtureRequest, firmware: Path,
-               tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[dict | None]:
-    """With --device: the knob's connection details, and the settings each test
-    starts from (the host build's fresh-boot settings). The run holds the knob
+@pytest_asyncio.fixture(name="knob", loop_scope="session", scope="session")
+async def fixture_knob(
+    request: pytest.FixtureRequest,
+    firmware: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> AsyncIterator[dict | None]:
+    """With --device: the knob's connection details and starting settings.
+
+    The settings each test starts from are the host build's fresh-boot
+    settings. The run holds the knob
     (test_hold): it saves its own settings (a copy goes to
     tests/output/knob-settings-before.json) and keeps Home Assistant out. At
     the end, test_recover puts the settings back and lets HA in, and the run
@@ -549,11 +717,15 @@ async def knob(request: pytest.FixtureRequest, firmware: Path,
     if not address:
         yield None
         return
-    from real_device import read_api_key  # imports this module
+    # real_device imports this module.
+    # pylint: disable-next=import-outside-toplevel
+    from real_device import read_api_key
 
     secrets = request.config.getoption("--device-secrets")
     if not secrets:
-        raise pytest.UsageError("--device needs --device-secrets (for the API key)")
+        raise pytest.UsageError(
+            "--device needs --device-secrets (for the API key)"
+        )
     api = request.config.getoption("--device-api") or f"{address}:6053"
     api_host, _, api_port = api.rpartition(":")
     http = address if "://" in address else f"http://{address}"
@@ -570,61 +742,107 @@ async def knob(request: pytest.FixtureRequest, firmware: Path,
         await host.shutdown()
         x.close()
 
-    from real_device import http as knob_http, knob_action
+    # pylint: disable=import-outside-toplevel
+    from real_device import http as knob_http
+    from real_device import knob_action
+
+    # pylint: enable=import-outside-toplevel
+
     key = read_api_key(Path(secrets))
     api_port = int(api_port)
     held = await knob_action(api_host, api_port, key, "test_state")
     if held["holding"]:
         # A run that died left it held: its saved settings are the knob's own.
-        print("the knob was still held by an earlier run; recovering from it at the end")
+        print(
+            "the knob was still held by an earlier run;"
+            " recovering from it at the end"
+        )
     await knob_action(api_host, api_port, key, "test_hold")
-    saved = (await knob_action(api_host, api_port, key, "test_state"))["saved_settings"]
+    saved = (await knob_action(api_host, api_port, key, "test_state"))[
+        "saved_settings"
+    ]
     OUTPUT_DIR.mkdir(exist_ok=True)
-    (OUTPUT_DIR / "knob-settings-before.json").write_text(json.dumps(saved, indent=1, ensure_ascii=False))
+    (OUTPUT_DIR / "knob-settings-before.json").write_text(
+        json.dumps(saved, indent=1, ensure_ascii=False)
+    )
     try:
-        yield {"http": http, "api_host": api_host, "api_port": api_port,
-               "key": key, "defaults": defaults}
+        yield {
+            "http": http,
+            "api_host": api_host,
+            "api_port": api_port,
+            "key": key,
+            "defaults": defaults,
+        }
     finally:
         # Put the knob's settings back, and check they are: a run must never
         # leave someone's knob set up differently.
         result = await knob_action(api_host, api_port, key, "test_recover")
         now = knob_http("GET", f"{http}/settings.json").json()["settings"]
         if not result["ok"] or now != saved["settings"]:
-            differ = {k: (saved["settings"].get(k), now.get(k))
-                      for k in set(saved["settings"]) | set(now)
-                      if saved["settings"].get(k) != now.get(k)}
-            pytest.fail(f"the knob's settings weren't all put back ({result}; was, is: {differ}); "
-                        f"they're in {OUTPUT_DIR / 'knob-settings-before.json'}")
+            differ = {
+                k: (saved["settings"].get(k), now.get(k))
+                for k in set(saved["settings"]) | set(now)
+                if saved["settings"].get(k) != now.get(k)
+            }
+            pytest.fail(
+                f"the knob's settings weren't all put back"
+                f" ({result}; was, is: {differ}); "
+                f"they're in {OUTPUT_DIR / "knob-settings-before.json"}"
+            )
 
 
-@pytest_asyncio.fixture
-async def device(firmware: Path, knob: dict | None, tmp_path: Path,
-                 request: pytest.FixtureRequest) -> AsyncIterator[Device]:
-    """A booted device; fails the test if the firmware died or logged an error."""
+@pytest_asyncio.fixture(name="device")
+async def fixture_device(
+    firmware: Path,
+    knob: dict | None,
+    tmp_path: Path,
+    request: pytest.FixtureRequest,
+) -> AsyncIterator[Device]:
+    """A booted device; fails the test if the firmware died or logged errors."""
     OUTPUT_DIR.mkdir(exist_ok=True)
     # Test ids can hold "/" (parameters like "library://track/1").
-    log_path = OUTPUT_DIR / (re.sub(r"[^\w.\-\[\]=]+", "_", request.node.name) + ".log")
+    log_path = OUTPUT_DIR / (
+        re.sub(r"[^\w.\-\[\]=]+", "_", request.node.name) + ".log"
+    )
     log_path.unlink(missing_ok=True)
     connect = request.node.get_closest_marker("no_ha") is None
     if knob is not None:
+        # pylint: disable-next=import-outside-toplevel
         from real_device import RealDevice
-        dev: Device = RealDevice(knob["http"], knob["api_host"], knob["api_port"], knob["key"],
-                                 knob["defaults"], log_path)
+
+        dev: Device = RealDevice(
+            knob["http"],
+            knob["api_host"],
+            knob["api_port"],
+            knob["key"],
+            knob["defaults"],
+            log_path,
+        )
     else:
-        dev = Device(firmware, request.getfixturevalue("xserver"), tmp_path / "prefs", log_path)
+        dev = Device(
+            firmware,
+            request.getfixturevalue("xserver"),
+            tmp_path / "prefs",
+            log_path,
+        )
     try:
-        # @pytest.mark.no_ha boots without the fake HA; the test calls connect_ha().
+        # @pytest.mark.no_ha boots without the fake HA; the test calls
+        # connect_ha().
         if knob is not None:
             await dev.start(connect)
         else:
             await dev.boot(connect=connect)
         yield dev
         proc = dev.proc
-        assert proc.poll() is None, f"firmware exited with {proc.returncode}; see {log_path}"
+        assert (
+            proc.poll() is None
+        ), f"firmware exited with {proc.returncode}; see {log_path}"
         assert dev.errors() == [], f"firmware logged errors; see {log_path}"
     finally:
         await dev.shutdown()
-        request.node.user_properties.append(("firmware_peak_kb", dev.peak_rss_kb))
+        request.node.user_properties.append(
+            ("firmware_peak_kb", dev.peak_rss_kb)
+        )
 
 
 # ------------------------------------------------------------------- golden
@@ -634,8 +852,10 @@ Box = tuple[int, int, int, int]  # left, top, right, bottom
 
 
 @pytest.fixture
-def check_screen(device: Device, request: pytest.FixtureRequest) -> Callable[..., None]:
-    """Compare the screen against tests/golden/<name>.png, ignoring `masks` boxes."""
+def check_screen(
+    device: Device, request: pytest.FixtureRequest
+) -> Callable[..., None]:
+    """Compare the screen with tests/golden/<name>.png, ignoring `masks`."""
     update = request.config.getoption("--update-golden")
 
     def check(name: str, masks: tuple[Box, ...] = ()) -> None:
@@ -645,7 +865,10 @@ def check_screen(device: Device, request: pytest.FixtureRequest) -> Callable[...
             GOLDEN_DIR.mkdir(exist_ok=True)
             actual.save(golden_path)
             if not update:
-                pytest.fail(f"no golden image yet; wrote {golden_path}, check it and rerun")
+                pytest.fail(
+                    f"no golden image yet; wrote {golden_path},"
+                    " check it and rerun"
+                )
             return
 
         golden = Image.open(golden_path).convert("RGB")
@@ -659,10 +882,15 @@ def check_screen(device: Device, request: pytest.FixtureRequest) -> Callable[...
         if count > MAX_CHANGED_FRACTION * total:
             actual.save(OUTPUT_DIR / f"{name}.actual.png")
             # Golden dimmed, changed pixels in red.
-            overlay = Image.blend(golden, Image.new("RGB", SCREEN, "white"), 0.6)
+            overlay = Image.blend(
+                golden, Image.new("RGB", SCREEN, "white"), 0.6
+            )
             overlay.paste((255, 0, 0), mask=changed)
             overlay.save(OUTPUT_DIR / f"{name}.diff.png")
-            pytest.fail(f"{name}: {count} of {total} pixels differ from {golden_path.name}; "
-                        f"see tests/output/{name}.actual.png and .diff.png")
+            pytest.fail(
+                f"{name}: {count} of {total} pixels differ"
+                f" from {golden_path.name}; "
+                f"see tests/output/{name}.actual.png and .diff.png"
+            )
 
     return check

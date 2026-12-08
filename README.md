@@ -138,10 +138,27 @@ For the Red Smart Knob, flash the ESP32-S3 (it shows up as `/dev/ttyACM0`);
 see the [device notes](devices/guition-redknob-jc3636k518c/README.md#device-notes)
 about its two chips.
 
+### Code style
+
+The code follows Google's style guides: the
+[C++ guide](https://google.github.io/styleguide/cppguide.html) (also in the
+YAML lambdas), the
+[Python guide](https://google.github.io/styleguide/pyguide.html) and the
+[shell guide](https://google.github.io/styleguide/shellguide.html).
+[`scripts/style.sh`](scripts/style.sh) formats everything (clang-format,
+pyink and isort, shfmt) and lints it (pylint with Google's `.pylintrc`,
+shellcheck), using pinned versions through `uvx`; `--check` changes nothing
+and fails if anything is off, as `scripts/test.sh` runs it.
+
+```bash
+scripts/style.sh           # format in place, then lint
+scripts/style.sh --check   # what scripts/test.sh runs
+```
+
 ### Tests
 
-`scripts/test.sh` checks a change without hardware: it validates every dev
-config, then builds the app for ESPHome's `host` platform (a Linux program
+`scripts/test.sh` checks a change without hardware: it checks the code style,
+validates every dev config, then builds the app for ESPHome's `host` platform (a Linux program
 drawing the 360x360 UI into an SDL window) and runs the tests in `tests/`
 against it. A fake Home Assistant talks to the device over the native API,
 tests can tap, swipe and restart it, and screenshots are compared with
