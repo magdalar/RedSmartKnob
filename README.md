@@ -34,6 +34,19 @@ Once flashed, be sure to:
   - Enable "Allow the device to perform Home Assistant actions" from the ESPHome integration overview. [Screenshot](screenshots/homeassistant-perform-actions.png)
   - Configure the device in Home Assistant, to set the relevant entity ids. The device will reboot to enact the changes.
 
+### Saving and restoring settings
+
+Open `http://<device address>/settings` in a browser on the same network to
+download every setting (everything under Configuration in Home Assistant) as one
+JSON file, or to import such a file. Use it to keep a backup, to copy settings to
+another knob, or to keep them when switching between published and locally
+built firmware. Importing changes only the settings in the file that differ;
+settings this firmware doesn't have are listed and skipped. A changed entity
+setting reboots the knob, as when you change it in Home Assistant.
+
+The page has no password: anyone on your network can change the settings. The
+knob refuses requests made by other web sites, so a page you visit can't.
+
 NOTE: If using TTS announcements, remember to use the Music Assistant `media_player` entity within Home Assistant, rather than the device directly. MA will handle the audio stream format mismatches much more gracefully.
 
 ## Supported Devices

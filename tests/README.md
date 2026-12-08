@@ -51,7 +51,10 @@ devices; set them low in a test that needs them.
 
 `host/controls.yaml` also defines API actions for tests: `test_knob_left` and
 `test_knob_right` (`device.call("test_knob_left")`) run the scripts the rotary
-encoder runs (`knob_turn_left` / `knob_turn_right`).
+encoder runs (`knob_turn_left` / `knob_turn_right`). `test_export_settings` and
+`test_import_settings` run the settings import/export behind the devices'
+`/settings` page (the host build has no HTTP server); call them with
+`device.call_for_response(...)`, which returns their JSON.
 
 Any test fails if the firmware exits unexpectedly or logs an error (`[E]`).
 A test that causes errors on purpose (a failed download, say) lists them with

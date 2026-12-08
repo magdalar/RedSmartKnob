@@ -12,6 +12,7 @@ See tests/README.md for how to build the firmware and run the tests.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import socket
@@ -320,6 +321,12 @@ class Device:
     async def call(self, action: str, **data: object) -> None:
         """Call one of the API actions (test hooks in tests/host/controls.yaml)."""
         await self.client.execute_service(self.services[action], data)
+
+    async def call_for_response(self, action: str, **data: object) -> object:
+        """Call an API action that responds with JSON, and return the parsed response."""
+        response = await self.client.execute_service(self.services[action], data, return_response=True)
+        assert response is not None and response.success, response
+        return json.loads(response.response_data)
 
     def press_button(self, object_id: str) -> None:
         self.client.button_command(self.entities[object_id].key)
