@@ -99,6 +99,7 @@ def describe(entity: object) -> dict[str, object]:
     return out
 
 
+@pytest.mark.host_only("the devices have their own hardware entities")
 async def test_entities_match_snapshot(device: Device, request: pytest.FixtureRequest) -> None:
     # Changes to the entities are fine, but should be deliberate: they show up
     # here for review. After an intended change: scripts/test.sh --

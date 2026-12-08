@@ -189,11 +189,14 @@ async def action_response(device: Device, action: str, limit: int = 30,
         m = re.search(r"Action (response|failed): (.*)", device.log()[before:])
         return m and m.group(0)
 
-    return await wait_for(logged, 10, f"the response to {action}")
+    line = await wait_for(logged, 10, f"the response to {action}")
+    log = device.log()[before:]
+    # The knob says what it called before any answer comes back.
+    assert -1 < log.find(f"Calling HA action {action} for {DEFAULT_PLAYER}") < log.find(line), log
+    return line
 
 
 @pytest.mark.asyncio
-@pytest.mark.host_only("test_ha_action_response is in tests/host/controls.yaml only")
 async def test_firmware_gets_entity_action_response(device: Device) -> None:
     device.add_ha_entity(FakeMediaPlayer(library=FakeMusicLibrary()))
     line = await action_response(device, "media_player.browse_media")
@@ -204,7 +207,6 @@ async def test_firmware_gets_entity_action_response(device: Device) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.host_only("test_ha_action_response is in tests/host/controls.yaml only")
 async def test_firmware_gets_templated_response(device: Device) -> None:
     library = FakeMusicLibrary(sample_library(audiobooks=5))
     device.ha_responders["music_assistant.get_library"] = lambda data: library.get_library(
@@ -223,7 +225,6 @@ async def test_firmware_gets_templated_response(device: Device) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.host_only("test_ha_action_response is in tests/host/controls.yaml only")
 async def test_firmware_gets_action_error(device: Device) -> None:
     line = await action_response(device, "music_assistant.get_library")
     assert line == "Action failed: nothing answers music_assistant.get_library"

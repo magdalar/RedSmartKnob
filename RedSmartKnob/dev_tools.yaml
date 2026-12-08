@@ -1,0 +1,131 @@
+# Tools for development, in the *.dev.yaml configs and the host test build
+# (tests/host/controls.yaml) only; published firmware doesn't include them.
+
+esphome:
+  includes:
+    # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
+    - include/dev/screenshot_web.h
+    - include/dev/touch_inject.h
+    - include/dev/main_loop.h
+    - include/dev/test_run.h
+    - include/dev/test_run_web.h
+  build_flags:
+    - -DLV_USE_SNAPSHOT=1
+  on_boot:
+    # GET http://<knob>/screenshot.bmp: what LVGL shows, as a BMP (ESP32 only;
+    # on the host build this does nothing). Late in boot, once the network
+    # stack is up, as for the settings page (wifi.yaml).
+    - priority: -100
+      then:
+        - lambda: screenshot::start_screenshot_web();
+    # http://<knob>/test: whether a test run holds the knob, and Recover
+    # (include/dev/test_run_web.h). ESP32 only.
+    - priority: -100
+      then:
+        - lambda: test_run::start_test_run_web();
+    # Whether a test run holds the knob, from before the restart.
+    - priority: 800
+      then:
+        - lambda: test_run::load();
+
+# While a test run holds the knob, keep Home Assistant out
+# (include/dev/test_run.h).
+interval:
+  - interval: 20ms
+    then:
+      - lambda: test_run::keep_ha_out();
+
+# Test hooks, for the tests (tests/real_device.py) or a person (HA's Developer
+# tools > Actions, while a test run doesn't hold the knob).
+api:
+  actions:
+    # A test run holds the knob (include/dev/test_run.h): saves its settings,
+    # and keeps Home Assistant out (only HA) until test_recover, across
+    # restarts. Holding an already held knob keeps the settings saved first.
+    - action: test_hold
+      supports_response: status
+      then:
+        - if:
+            condition:
+              lambda: 'return test_run::hold();'
+            then:
+              - api.respond:
+                  success: true
+            else:
+              - api.respond:
+                  success: false
+                  error_message: "Couldn't save the settings"
+    # Put the saved settings back and let HA in again (also at /test).
+    # Responds with the import's result, as /settings.json does.
+    - action: test_recover
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda 'test_run::recover().to_json(root);'
+    # The hold, HA's blocked addresses, and the saved settings.
+    - action: test_state
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda 'test_run::to_json(root);'
+    # Call an HA action that returns a response, the way the media browser
+    # will (tests/test_fake_ha.py): `limit` and the config entry go as data
+    # templates, since HA wants numbers there. The response, or the error, is
+    # logged. On a knob it also shows how a large response fits in its memory.
+    - action: test_ha_action_response
+      variables:
+        ha_action: string
+        entity_id: string
+        limit: int
+        response_template: string
+      then:
+        # So a log shows which action the knob called, before any answer.
+        - logger.log:
+            tag: test_hooks
+            level: INFO
+            format: "Calling HA action %s for %s (limit %d), response template: %s"
+            args: [ha_action.c_str(), entity_id.c_str(), limit, response_template.c_str()]
+        - homeassistant.action:
+            action: !lambda 'return ha_action;'
+            data:
+              entity_id: !lambda 'return entity_id;'
+            data_template:
+              config_entry_id: !lambda 'return "{{ config_entry_id(\"" + entity_id + "\") }}";'
+              limit: !lambda 'return "{{ " + std::to_string(limit) + " }}";'
+            capture_response: true
+            response_template: !lambda 'return response_template;'
+            on_success:
+              - lambda: |-
+                  std::string out;
+                  serializeJson(response, out);
+                  ESP_LOGI("test_hooks", "Action response: %s", out.c_str());
+            on_error:
+              - lambda: 'ESP_LOGW("test_hooks", "Action failed: %s", error.c_str());'
+    # Turn the knob one step: the scripts the rotary encoder runs
+    # (devices/*/device/rotary_knob.yaml).
+    - action: test_knob_left
+      then:
+        - script.execute: knob_turn_left
+    - action: test_knob_right
+      then:
+        - script.execute: knob_turn_right
+    # Touch the screen (include/dev/touch_inject.h): as the touchscreen reports a
+    # finger, so on_touch / on_release run and LVGL sees it. Coordinates are
+    # the screen's, 0-359.
+    - action: test_touch_press
+      variables:
+        x: int
+        y: int
+      then:
+        - lambda: touch_inject::press(id(my_touchscreen), x, y);
+    - action: test_touch_move
+      variables:
+        x: int
+        y: int
+      then:
+        - lambda: touch_inject::move(id(my_touchscreen), x, y);
+    - action: test_touch_release
+      then:
+        - lambda: touch_inject::release(id(my_touchscreen));
+        # The tests wait for this, as for the host build's on_release log.
+        - logger.log: "Touch released"

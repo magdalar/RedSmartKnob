@@ -118,19 +118,15 @@ lvgl:
       long_press_time: 10s
 
 packages:
+  # The test hooks the devices' dev builds have (test_knob_left, ...).
+  dev_tools: !include ../../RedSmartKnob/dev_tools.yaml
   app_main: !include ../../RedSmartKnob/main.yaml
 
 
-# Test hooks, called by tests over the native API. The knob actions run the
-# same scripts as the rotary encoder (devices/*/device/rotary_knob.yaml).
+# Test hooks, called by tests over the native API. The knob actions
+# (test_knob_left / test_knob_right) come from RedSmartKnob/dev_tools.yaml.
 api:
   actions:
-    - action: test_knob_left
-      then:
-        - script.execute: knob_turn_left
-    - action: test_knob_right
-      then:
-        - script.execute: knob_turn_right
     # Settings import/export (include/settings_transfer.h), as the devices'
     # /settings.json page does it; the host build has no HTTP server.
     - action: test_export_settings
@@ -145,33 +141,6 @@ api:
       then:
         - api.respond:
             data: !lambda 'settings_transfer::import_settings(settings).to_json(root);'
-    # Calls an HA action that returns a response, the way the media browser
-    # will (tests/test_fake_ha.py): `limit` and the config entry go as data
-    # templates, since HA wants numbers there. The response, or the error, is
-    # logged. Host only: the devices' builds don't have it.
-    - action: test_ha_action_response
-      variables:
-        ha_action: string
-        entity_id: string
-        limit: int
-        response_template: string
-      then:
-        - homeassistant.action:
-            action: !lambda 'return ha_action;'
-            data:
-              entity_id: !lambda 'return entity_id;'
-            data_template:
-              config_entry_id: !lambda 'return "{{ config_entry_id(\"" + entity_id + "\") }}";'
-              limit: !lambda 'return "{{ " + std::to_string(limit) + " }}";'
-            capture_response: true
-            response_template: !lambda 'return response_template;'
-            on_success:
-              - lambda: |-
-                  std::string out;
-                  serializeJson(response, out);
-                  ESP_LOGI("test_hooks", "Action response: %s", out.c_str());
-            on_error:
-              - lambda: 'ESP_LOGW("test_hooks", "Action failed: %s", error.c_str());'
 
 # The host platform's preferences file stores each entry's length in one byte,
 # so a text with the default max_length (255, a 256-byte entry) is never saved
