@@ -1,0 +1,5 @@
+---
+# C++ style: Google's (https://google.github.io/styleguide/cppguide.html).
+# scripts/style.sh runs clang-format on include/ and on the YAML lambdas.
+Language: Cpp
+BasedOnStyle: Google
