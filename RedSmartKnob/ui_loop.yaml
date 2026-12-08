@@ -271,14 +271,18 @@ script:
           else if (target == "light_fan")
             page_ptr = id(page_light_fan).obj;
           // Popups are also supported in internal_navigate_to_animated
-          else if (target == "media_controls") page_ptr = id(page_media_controls).obj;
-          else if (target == "menu") page_ptr = id(page_menu).obj;
-          else ESP_LOGE("ui_loop", "Unknown navigate_to target: %s", target.c_str());
+          else if (target == "media_controls")
+            page_ptr = id(page_media_controls).obj;
+          else if (target == "menu")
+            page_ptr = id(page_menu).obj;
+          else
+            ESP_LOGE("ui_loop", "Unknown navigate_to target: %s", target.c_str());
 
           // 3. Execute the transition
           if (page_ptr != nullptr) {
             // Function args:
-            // Target Page Pointer, Animation Type, Duration (ms), Delay (ms), Auto-Delete (false)
+            // Target Page Pointer, Animation Type, Duration (ms), Delay (ms),
+            // Auto-Delete (false)
             lv_scr_load_anim(page_ptr, anim, duration, 0, false);
           }
 
@@ -375,10 +379,12 @@ script:
     then:
       - lambda: |-
           id(menu_items) = id(ui_pages);
-          const auto &items = id(menu_items);
+          const auto& items = id(menu_items);
           const int n = std::min<int>(items.size(), ${menu_max_items});
-          auto it = std::find(items.begin(), items.end(), id(current_page_enum).current_option());
-          const int current = (it != items.end()) ? std::distance(items.begin(), it) : 0;
+          auto it = std::find(items.begin(), items.end(),
+                              id(current_page_enum).current_option());
+          const int current =
+              (it != items.end()) ? std::distance(items.begin(), it) : 0;
           id(menu_selected) = ((current + delta) % n + n) % n;
           id(menu_peek) = true;
       - select.set:
@@ -431,9 +437,11 @@ script:
       - lambda: |-
           // Offer the pages that are enabled now, starting at the current one.
           id(menu_items) = id(ui_pages);
-          const auto &items = id(menu_items);
-          auto it = std::find(items.begin(), items.end(), id(current_page_enum).current_option());
-          id(menu_selected) = (it != items.end()) ? std::distance(items.begin(), it) : 0;
+          const auto& items = id(menu_items);
+          auto it = std::find(items.begin(), items.end(),
+                              id(current_page_enum).current_option());
+          id(menu_selected) =
+              (it != items.end()) ? std::distance(items.begin(), it) : 0;
           id(menu_peek) = false;
       - script.execute: menu_render
       - select.set:
@@ -450,30 +458,33 @@ script:
   - id: menu_render
     then:
       - lambda: |-
-          struct Item { const char *page, *icon, *name; };
-          static const Item KNOWN[] = {
-            {"time", "${icon_clock}", "Time"},
-            {"media", "${icon_music}", "Now Playing"},
-            {"playlists", "${icon_playlist}", "Playlists"},
-            {"light_fan", "${icon_lightbulb}", "Lights & Fan"},
+          struct Item {
+            const char *page, *icon, *name;
           };
-          auto lookup = [](const std::string &page) -> const Item & {
-            for (const auto &item : KNOWN)
+          static const Item KNOWN[] = {
+              {"time", "${icon_clock}", "Time"},
+              {"media", "${icon_music}", "Now Playing"},
+              {"playlists", "${icon_playlist}", "Playlists"},
+              {"light_fan", "${icon_lightbulb}", "Lights & Fan"},
+          };
+          auto lookup = [](const std::string& page) -> const Item& {
+            for (const auto& item : KNOWN)
               if (page == item.page) return item;
             static const Item unknown = {"", "?", "?"};
             ESP_LOGE("menu", "No menu icon for page %s", page.c_str());
             return unknown;
           };
 
-          lv_obj_t *segments[] = {id(menu_seg_0), id(menu_seg_1), id(menu_seg_2),
+          lv_obj_t* segments[] = {id(menu_seg_0), id(menu_seg_1), id(menu_seg_2),
                                   id(menu_seg_3), id(menu_seg_4), id(menu_seg_5)};
-          lv_obj_t *icons[] = {id(menu_icon_0), id(menu_icon_1), id(menu_icon_2),
+          lv_obj_t* icons[] = {id(menu_icon_0), id(menu_icon_1), id(menu_icon_2),
                                id(menu_icon_3), id(menu_icon_4), id(menu_icon_5)};
-          const auto &items = id(menu_items);
+          const auto& items = id(menu_items);
           const int n = std::min<int>(items.size(), ${menu_max_items});
           const int selected = id(menu_selected);
           const float span = n > 0 ? 360.0f / n : 360.0f;
-          const float icon_radius = ${menu_ring_size} / 2.0f - ${menu_ring_width} / 2.0f;
+          const float icon_radius =
+              ${menu_ring_size} / 2.0f - ${menu_ring_width} / 2.0f;
 
           for (int i = 0; i < ${menu_max_items}; i++) {
             if (i >= n) {
@@ -487,19 +498,23 @@ script:
             const int end = lroundf(centre + span / 2 - ${menu_segment_gap} / 2.0f);
             lv_arc_set_bg_angles(segments[i], (start + 360) % 360, (end + 360) % 360);
             const bool on = (i == selected);
-            lv_obj_set_style_arc_color(segments[i],
-                lv_color_hex(on ? ${theme_accent_color} : ${theme_bg_color}), LV_PART_MAIN);
-            lv_obj_set_style_arc_opa(segments[i], on ? LV_OPA_COVER : LV_OPA_60, LV_PART_MAIN);
+            lv_obj_set_style_arc_color(
+                segments[i],
+                lv_color_hex(on ? ${theme_accent_color} : ${theme_bg_color}),
+                LV_PART_MAIN);
+            lv_obj_set_style_arc_opa(segments[i], on ? LV_OPA_COVER : LV_OPA_60,
+                                     LV_PART_MAIN);
             lv_obj_clear_flag(segments[i], LV_OBJ_FLAG_HIDDEN);
 
             const float rad = centre * M_PI / 180.0f;
             lv_label_set_text(icons[i], lookup(items[i]).icon);
-            lv_obj_align(icons[i], LV_ALIGN_CENTER,
-                         lroundf(icon_radius * cosf(rad)), lroundf(icon_radius * sinf(rad)));
+            lv_obj_align(icons[i], LV_ALIGN_CENTER, lroundf(icon_radius * cosf(rad)),
+                         lroundf(icon_radius * sinf(rad)));
             lv_obj_clear_flag(icons[i], LV_OBJ_FLAG_HIDDEN);
           }
 
-          const Item &current = (selected >= 0 && selected < n) ? lookup(items[selected]) : lookup("");
+          const Item& current =
+              (selected >= 0 && selected < n) ? lookup(items[selected]) : lookup("");
           lv_label_set_text(id(menu_center_icon), current.icon);
           lv_label_set_text(id(menu_center_label), current.name);
           id(public_menu_selection).publish_state(

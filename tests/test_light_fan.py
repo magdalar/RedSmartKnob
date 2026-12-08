@@ -111,7 +111,9 @@ async def open_light_fan_page(device: Device) -> None:
     for page in ("media", "playlists", "light_fan"):
         await device.swipe((270, 180), (90, 180))
         await device.wait_for_state("current_page", page)
-        await device.wait_for_state("currently_active_popup", "none")  # the brief arc menu
+        await device.wait_for_state(
+            "currently_active_popup", "none"
+        )  # the brief arc menu
         await device.settle(0.3)
 
 

@@ -12,7 +12,12 @@ import math
 import pytest
 
 from conftest import Device
-from test_navigation import SWIPE_DOWN, SWIPE_LEFT, SWIPE_RIGHT, SWIPE_UP, enable_light_fan_page, go_to
+from test_navigation import enable_light_fan_page
+from test_navigation import go_to
+from test_navigation import SWIPE_DOWN
+from test_navigation import SWIPE_LEFT
+from test_navigation import SWIPE_RIGHT
+from test_navigation import SWIPE_UP
 
 pytestmark = pytest.mark.asyncio
 
@@ -22,10 +27,12 @@ PAGES = ["time", "media", "playlists"]  # light/fan is off by default
 
 
 def segment_point(index: int, count: int) -> tuple[int, int]:
-    """The middle of segment `index` of `count`: item 0 at the top, then clockwise."""
+    """The middle of segment `index` of `count`: 0 at the top, clockwise."""
     angle = math.radians(-90 + index * 360 / count)
-    return (round(CENTER[0] + RING_RADIUS * math.cos(angle)),
-            round(CENTER[1] + RING_RADIUS * math.sin(angle)))
+    return (
+        round(CENTER[0] + RING_RADIUS * math.cos(angle)),
+        round(CENTER[1] + RING_RADIUS * math.sin(angle)),
+    )
 
 
 async def open_menu(device: Device) -> None:
@@ -35,7 +42,9 @@ async def open_menu(device: Device) -> None:
 
 
 @pytest.mark.parametrize("page", [*PAGES, "light_fan"])
-async def test_swipe_down_opens_menu_at_current_page(device: Device, page: str) -> None:
+async def test_swipe_down_opens_menu_at_current_page(
+    device: Device, page: str
+) -> None:
     await device.settle(1)
     if page == "light_fan":
         await enable_light_fan_page(device)
@@ -104,10 +113,18 @@ async def test_swipe_closes_menu(device: Device, swipe: str) -> None:
     await go_to(device, "media")
     await device.settle(0.6)
     await open_menu(device)
-    await device.call("test_knob_left")  # select another page; closing mustn't go there
+    await device.call(
+        "test_knob_left"
+    )  # select another page; closing mustn't go there
     await device.wait_for_state("menu_selection", "playlists")
-    await device.swipe(*{"up": SWIPE_UP, "down": SWIPE_DOWN,
-                         "left": SWIPE_LEFT, "right": SWIPE_RIGHT}[swipe])
+    await device.swipe(
+        *{
+            "up": SWIPE_UP,
+            "down": SWIPE_DOWN,
+            "left": SWIPE_LEFT,
+            "right": SWIPE_RIGHT,
+        }[swipe]
+    )
     await device.wait_for_state("currently_active_popup", "none")
     await device.settle(0.6)
     assert device.state_of("current_page") == "media"
@@ -127,15 +144,21 @@ async def test_knob_brings_menu_up_briefly(device: Device) -> None:
     await device.call("test_knob_left")
     await device.wait_for_state("currently_active_popup", "menu")
     assert device.state_of("menu_selection") == "media"
-    assert device.state_of("current_page") == "media"  # the page changes at once
+    assert (
+        device.state_of("current_page") == "media"
+    )  # the page changes at once
     await device.wait_for_state("currently_active_popup", "none", timeout=2)
     assert device.state_of("current_page") == "media"
 
 
 async def test_knob_keeps_turning_while_menu_is_up(device: Device) -> None:
     await device.settle(1)
-    turns = [("test_knob_left", "media"), ("test_knob_left", "playlists"),
-             ("test_knob_left", "time"), ("test_knob_right", "playlists")]
+    turns = [
+        ("test_knob_left", "media"),
+        ("test_knob_left", "playlists"),
+        ("test_knob_left", "time"),
+        ("test_knob_right", "playlists"),
+    ]
     for turn, page in turns:
         await device.call(turn)
         await device.wait_for_state("menu_selection", page)
@@ -146,7 +169,9 @@ async def test_knob_keeps_turning_while_menu_is_up(device: Device) -> None:
 
 
 @pytest.mark.parametrize("close", ["swipe", "tap"])
-async def test_closing_knob_menu_keeps_new_page(device: Device, close: str) -> None:
+async def test_closing_knob_menu_keeps_new_page(
+    device: Device, close: str
+) -> None:
     await device.settle(1)
     await device.call("test_knob_left")
     await device.wait_for_state("currently_active_popup", "menu")

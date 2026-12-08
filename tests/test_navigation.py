@@ -64,13 +64,20 @@ async def test_swipes_change_page(device: Device) -> None:
     await device.wait_for_state("current_page", "time")
 
 
-@pytest.mark.parametrize(("page", "opener"), [
-    ("time", "tap"), ("time", "swipe_up"),
-    ("media", "tap"), ("media", "swipe_up"),
-    ("playlists", "swipe_up"),
-    ("light_fan", "swipe_up"),
-])
-async def test_popup_opens_from_page(device: Device, page: str, opener: str) -> None:
+@pytest.mark.parametrize(
+    ("page", "opener"),
+    [
+        ("time", "tap"),
+        ("time", "swipe_up"),
+        ("media", "tap"),
+        ("media", "swipe_up"),
+        ("playlists", "swipe_up"),
+        ("light_fan", "swipe_up"),
+    ],
+)
+async def test_popup_opens_from_page(
+    device: Device, page: str, opener: str
+) -> None:
     await device.settle(1)
     if page == "light_fan":
         await enable_light_fan_page(device)

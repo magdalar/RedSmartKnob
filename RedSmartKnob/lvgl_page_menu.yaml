@@ -116,7 +116,8 @@ lvgl:
             lv_indev_get_point(lv_indev_get_act(), &p);
             // A swipe that closes the menu can also end in a click; that's not a tap.
             if (abs(p.x - id(menu_press_x)) > ${menu_tap_slop} ||
-                abs(p.y - id(menu_press_y)) > ${menu_tap_slop}) return;
+                abs(p.y - id(menu_press_y)) > ${menu_tap_slop})
+              return;
             const float dx = p.x - (${screenwidth} / 2.0f + ${menu_ring_offset} / 2.0f);
             const float dy = p.y - (${screenheight} / 2.0f + ${menu_ring_offset} / 2.0f);
             const float inner = ${menu_ring_size} / 2.0f - ${menu_ring_width};
@@ -126,7 +127,7 @@ lvgl:
               const float span = 360.0f / n;
               float a = atan2f(dy, dx) * 180.0f / M_PI + 90.0f + span / 2.0f;
               a = fmodf(a + 720.0f, 360.0f);
-              index = std::min(n - 1, (int) (a / span));
+              index = std::min(n - 1, (int)(a / span));
             }
             id(menu_choose)->execute(index);
       widgets:
