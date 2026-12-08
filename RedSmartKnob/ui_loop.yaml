@@ -301,8 +301,8 @@ script:
                 direction: "LEFT"
                 target: !lambda |-
                   const std::string& current = id(current_page_enum).current_option();
-                  const std::vector<std::string>& pages =
-                      id(ui_pages);  // Grab the global array
+                  // Grab the global array
+                  const std::vector<std::string>& pages = id(ui_pages);
 
                   // Find current page index
                   auto it = std::find(pages.begin(), pages.end(), current);
@@ -327,8 +327,8 @@ script:
                 direction: "RIGHT"
                 target: !lambda |-
                   const std::string& current = id(current_page_enum).current_option();
-                  const std::vector<std::string>& pages =
-                      id(ui_pages);  // Grab the global array
+                  // Grab the global array
+                  const std::vector<std::string>& pages = id(ui_pages);
 
                   // Find current page index
                   auto it = std::find(pages.begin(), pages.end(), current);

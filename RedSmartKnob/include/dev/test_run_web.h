@@ -75,8 +75,8 @@ class TestRunHandler : public AsyncWebHandler {
 
 inline void start_test_run_web() {
   auto* base = esphome::web_server_base::global_web_server_base;
-  base->add_handler(
-      new TestRunHandler());  // NOLINT(cppcoreguidelines-owning-memory)
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+  base->add_handler(new TestRunHandler());
   base->init();
 }
 

@@ -1,4 +1,4 @@
-"""The contrast helper (tests/contrast.py), and a first check on the knob's screens."""
+"""The contrast helper (tests/contrast.py), and a first check of the screens."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def label(
     background: tuple[int, int, int],
     size: int = 24,
 ) -> tuple[Image.Image, tuple[int, int, int, int]]:
-    """A rendered label and a snug box around it, as tests use on screenshots."""
+    """A rendered label and a snug box around it, as tests use on screens."""
     image = Image.new("RGB", (240, 60), background)
     draw = ImageDraw.Draw(image)
     font = ImageFont.load_default(size=size)
@@ -66,8 +66,7 @@ async def test_track_titles_are_readable(device: Device) -> None:
     await device.tap(180, 180)
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.settle(1)
-    assert (
-        text_contrast(device.x.screenshot(), (110, 85, 250, 112)) >= AA_LARGE
-    )  # controls popup
+    # controls popup
+    assert text_contrast(device.x.screenshot(), (110, 85, 250, 112)) >= AA_LARGE
     # The volume slider, in the default theme (the colour tests cover others).
     assert min(slider_contrast(device.x.screenshot())) >= AA_LARGE

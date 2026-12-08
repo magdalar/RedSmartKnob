@@ -1,13 +1,14 @@
 #!/bin/bash
 # Run the checks that need no hardware. See tests/README.md.
 #
-#   scripts/test.sh            validate every config, build the host firmware, run the UI tests
+#   scripts/test.sh            check the code style, validate every config,
+#                              build the host firmware, run the UI tests
 #   scripts/test.sh --devices  also compile every device's dev configs (slow)
 #   scripts/test.sh -- -k swipe --update-golden    extra arguments go to pytest
 #   scripts/test.sh -- tests/test_volume.py        just those tests
 #
 # ESPHOME_VERSION picks the ESPHome release (default: .esphome-version), so a
-# new release can be tried with e.g. `ESPHOME_VERSION=2026.12.0 scripts/test.sh`.
+# new release can be tried with `ESPHOME_VERSION=2026.12.0 scripts/test.sh`.
 # PYTHON is the interpreter that has tests/requirements.txt (default: .venv).
 # TEST_WORKERS is how many tests run at once (default: twice the CPU cores, as
 # they mostly wait; 0 runs them one at a time).
@@ -24,7 +25,7 @@ while [ $# -gt 0 ]; do
       shift; break
       ;;
     -h | --help)
-      sed -n '2,13p' "$0"; exit 0
+      sed -n '2,14p' "$0"; exit 0
       ;;
     *)
       echo "unknown option: $1 (pytest arguments go after --)" >&2; exit 2
@@ -63,7 +64,8 @@ for example in devices/*/secrets.yaml.example; do
   secrets="${example%.example}"
   if [ ! -e "$secrets" ]; then
     echo "creating $secrets with a random API key"
-    sed "s|^api_encryption_key:.*|api_encryption_key: \"$(openssl rand -base64 32)\"|" \
+    key="$(openssl rand -base64 32)"
+    sed "s|^api_encryption_key:.*|api_encryption_key: \"$key\"|" \
       "$example" > "$secrets"
   fi
 done
@@ -83,6 +85,9 @@ run() { # run <label> <dir> <args...>
   rm -f "$log"
 }
 
+echo "== style"
+scripts/style.sh --check || failed+=("style (scripts/style.sh)")
+
 echo "== config"
 for config in devices/*/*.dev.yaml tests/host/*.yaml; do
   run "config $config" "$(dirname "$config")" config "$(basename "$config")"
@@ -98,12 +103,13 @@ fi
 echo "== compile host"
 cache="$(esphome --cache-dir)"
 mkdir -p "$cache" "$(dirname "$firmware")"
+# shellcheck disable=SC2030,SC2031  # the subshell has its own `failed`
 (
   # Hold the cache's lock until the firmware is copied.
   exec 9> "$cache.lock"
   flock 9
   export ESPHOME_CACHE_LOCKED=1
-  failed=()
+  failed=() # this subshell's own, to know whether to copy the firmware
   run "compile tests/host/controls.yaml" tests/host compile controls.yaml
   [ ${#failed[@]} -eq 0 ] || exit 1
   cp "$cache/build/knob-host/.pioenvs/knob-host/program" "$firmware.new"
@@ -117,7 +123,8 @@ if [ ${#failed[@]} -eq 0 ]; then
   for arg in "$@"; do
     case "$arg" in tests/* | tests) targets=() ;; esac
   done
-  "$PYTHON" -m pytest -n "$TEST_WORKERS" "${targets[@]}" "$@" || failed+=("UI tests")
+  "$PYTHON" -m pytest -n "$TEST_WORKERS" "${targets[@]}" "$@" \
+    || failed+=("UI tests")
 fi
 
 if [ ${#failed[@]} -gt 0 ]; then

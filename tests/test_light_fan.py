@@ -16,9 +16,8 @@ from fake_ha import FakeLight
 pytestmark = pytest.mark.asyncio
 
 CENTER = (180, 180)
-ARC_RADIUS = (
-    146  # centre line of the arcs as drawn (15px thick, inside their padding)
-)
+# centre line of the arcs as drawn (15px thick, inside their padding)
+ARC_RADIUS = 146
 
 
 # The toggle buttons' centres, and a point on each inside the button but
@@ -28,7 +27,9 @@ ARC_COLOURS = {"light": (0xFF, 0xA5, 0x00), "fan": (0x00, 0xBF, 0xFF)}
 
 
 def arc_point(side: str, value: float) -> tuple[int, int]:
-    """Where `value` (0-100) sits on an arc. LVGL angles: 0 = 3 o'clock, clockwise.
+    """Where `value` (0-100) sits on an arc.
+
+    LVGL angles: 0 = 3 o'clock, clockwise.
 
     The light arc runs up the left side, 0 at 135deg to 100 at 225deg; the fan
     arc, reversed, up the right side, 0 at 45deg to 100 at 315deg.
@@ -74,7 +75,7 @@ def close_to(
 
 
 def arc_lit(device: Device, side: str, value: float) -> bool:
-    """Whether the arc's indicator reaches past `value` (keep clear of the knob)."""
+    """Whether the arc's indicator reaches past `value` (clear of the knob)."""
     return close_to(
         device.x.screenshot().getpixel(arc_point(side, value)),
         ARC_COLOURS[side],
@@ -154,11 +155,15 @@ async def test_fan_arc_without_speed_steps(device: Device) -> None:
 async def page_with(
     device: Device, light: FakeLight | None = None, fan: FakeFan | None = None
 ) -> dict[str, tuple[int, int, int]]:
-    """Open the page with these entities in HA; returns each button's colour while off.
+    """Open the page with these entities in HA.
 
     The idle timeout goes to its longest first: these tests take screenshots
     as they go, which on a real knob take a second or so each, and the page
-    mustn't time out back to the idle page meanwhile."""
+    mustn't time out back to the idle page meanwhile.
+
+    Returns:
+        Each button's colour while off.
+    """
     device.client.number_command(device.entities["idle_timeout_delay"].key, 120)
     await device.wait_for_state("idle_timeout_delay", 120.0)
     for entity in (light, fan):
@@ -221,8 +226,12 @@ async def test_light_arc_sets_brightness(device: Device) -> None:
 
 
 async def shows(device: Device, check, what: str) -> None:
-    """Wait for the screen to show it: a state from HA takes a moment to arrive
-    and draw, longer on a real knob than on the host."""
+    """Wait for the screen to show it.
+
+    A state from HA takes a moment to arrive and draw, longer on a real knob
+    than on the host.
+    """
+    del device  # Unused.
     await wait_for(check, 5, what)
 
 

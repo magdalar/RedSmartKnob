@@ -233,7 +233,7 @@ async def test_labels_readable_over_any_cover(
     cover: str,
     accent: tuple[float, float, float],
 ) -> None:
-    """The caption band keeps 4.5:1 for the small labels over the darkest and lightest art."""
+    """The caption band keeps small labels at 4.5:1 over dark and light art."""
     device.add_ha_entity(
         FakeMediaPlayer(
             tracks=[track("t", image_server.url(cover))], playing=True

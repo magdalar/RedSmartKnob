@@ -138,8 +138,8 @@ class SettingsWebHandler : public AsyncWebHandler {
 // the captive portal is up. Call once, at boot.
 inline void start_settings_web() {
   auto* base = esphome::web_server_base::global_web_server_base;
-  base->add_handler(
-      new SettingsWebHandler());  // NOLINT(cppcoreguidelines-owning-memory)
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+  base->add_handler(new SettingsWebHandler());
   base->init();
 }
 

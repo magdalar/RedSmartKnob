@@ -1,4 +1,7 @@
-"""The fake HA entities (tests/fake_ha.py): their behaviour, and the loop through the firmware."""
+"""The fake HA entities (tests/fake_ha.py).
+
+Their behaviour, and the loop through the firmware.
+"""
 
 from __future__ import annotations
 
@@ -222,7 +225,10 @@ def test_library_get_library_pages() -> None:
 async def action_response(
     device: Device, action: str, limit: int = 30, response_template: str = ""
 ) -> str:
-    """Have the firmware call `action` (test_ha_action_response); return what it logged."""
+    """Have the firmware call `action`; return what it logged.
+
+    Uses the test_ha_action_response hook.
+    """
     before = len(device.log())
     await device.call(
         "test_ha_action_response",
@@ -274,8 +280,10 @@ async def test_firmware_gets_templated_response(device: Device) -> None:
         device,
         "music_assistant.get_library",
         limit=2,
-        response_template="{{ {'names': response['items'] | map(attribute='name') | list,"
-        " 'more': true} | to_json }}",
+        response_template=(
+            "{{ {'names': response['items'] | map(attribute='name') | list,"
+            " 'more': true} | to_json }}"
+        ),
     )
     response = json.loads(line.removeprefix("Action response: "))["response"]
     assert isinstance(response, str), response

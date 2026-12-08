@@ -8,7 +8,8 @@ from conftest import Device
 
 pytestmark = pytest.mark.asyncio
 
-# The settings that ask for a reboot when changed: (object id, a valid new value).
+# The settings that ask for a reboot when changed: (object id, a valid new
+# value).
 REBOOT_SETTINGS = [
     ("music_assistant_media_player_entity", "media_player.kitchen"),
     ("weather_entity", "weather.home"),
@@ -56,6 +57,7 @@ async def test_setting_is_used_after_reboot(
 async def test_rejected_setting_is_not_saved(
     device: Device, setting: str, value: str
 ) -> None:
+    del value  # Unused.
     # An entity of the wrong kind is rejected. It must not come back after the
     # next save and reboot, here caused by changing another setting.
     await device.wait_for_action("homeassistant.update_entity")

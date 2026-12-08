@@ -281,8 +281,8 @@ script:
             id(palette_page_tint) = rgb(r * 60 + 195, g * 60 + 195, b * 60 + 195);
 
             id(palette_warning) = 0xD64545;
-            id(palette_success) =
-                0x27AE60;  // Clean, readable green for white backgrounds
+            // Clean, readable green for white backgrounds
+            id(palette_success) = 0x27AE60;
           } else {
             // --- DARK THEME (Black Background) ---
             id(palette_bg) = 0x000000;

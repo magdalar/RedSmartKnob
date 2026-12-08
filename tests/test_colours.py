@@ -1,4 +1,4 @@
-"""Theme colours: every view follows the "Theme Accent Color", and text stays readable.
+"""Theme colours: every view follows the accent, and text stays readable.
 
 A bright accent (perceived luminance over 0.6) gives a light theme, anything
 else a dark one (compute_and_apply_theme in RedSmartKnob/lvgl.yaml). The
@@ -113,4 +113,4 @@ async def test_theme(device: Device, check_screen, theme: str) -> None:
             ):
                 if ratio < AA_LARGE:
                     low.append(f"popup {name}: {ratio:.1f}")
-    assert not low, f"low contrast in the {theme} theme: {', '.join(low)}"
+    assert not low, f"low contrast in the {theme} theme: " + ", ".join(low)

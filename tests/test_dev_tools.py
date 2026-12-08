@@ -1,5 +1,7 @@
-"""The dev builds' test hooks (RedSmartKnob/dev_tools.yaml), which tests/real_device.py
-uses to drive a real knob: injected touches, and holding the knob for a test run.
+"""The dev builds' test hooks (RedSmartKnob/dev_tools.yaml).
+
+tests/real_device.py uses them to drive a real knob: injected touches, and
+holding the knob for a test run.
 """
 
 from __future__ import annotations
@@ -27,9 +29,8 @@ async def test_injected_tap_opens_popup(device: Device) -> None:
     await device.settle(1)
     await injected_tap(device, 180, 180)
     await device.wait_for_state("currently_active_popup", "media_controls")
-    assert (
-        "Touch at (180, 180)" in device.log()
-    )  # the touchscreen's on_touch ran
+    # the touchscreen's on_touch ran
+    assert "Touch at (180, 180)" in device.log()
 
 
 async def test_injected_swipe_changes_page(device: Device) -> None:
@@ -50,7 +51,7 @@ async def stays_connected(client: APIClient) -> bool:
         await asyncio.sleep(0.5)
         await client.device_info()
         return True
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught
         return False
 
 
@@ -85,7 +86,7 @@ async def test_hold_keeps_home_assistant_out_and_recover_lets_it_in(
         try:
             await ha.connect(login=True)
             assert not await stays_connected(ha)
-        except Exception:
+        except Exception:  # pylint: disable=broad-exception-caught
             pass
         await wait_for(
             lambda: device.log().count(
@@ -106,12 +107,12 @@ async def test_hold_keeps_home_assistant_out_and_recover_lets_it_in(
         "127.0.0.1", device.port, local_addr=("127.0.0.3", 0)
     )
     with pytest.raises(asyncio.TimeoutError):
-        await asyncio.wait_for(
-            reader.read(), 1
-        )  # still open, waiting for a hello
+        # still open, waiting for a hello
+        await asyncio.wait_for(reader.read(), 1)
     writer.close()
 
-    # A test changes a setting; the hold and the saved settings survive a restart.
+    # A test changes a setting; the hold and the saved settings survive a
+    # restart.
     device.client.select_command(device.entities["screen_rotation"].key, "180°")
     await device.wait_for_state("screen_rotation", "180°")
     device.press_button("restart")

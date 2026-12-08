@@ -39,7 +39,8 @@ shopt -s nullglob
 echo "Rewriting configs for continuous integration..."
 echo "Firmware version: $FW_VERSION"
 
-sed -i "s/firmware_version: .*/firmware_version: \"$FW_VERSION\"/g" RedSmartKnob/esphome.yaml
+sed -i "s/firmware_version: .*/firmware_version: \"$FW_VERSION\"/g" \
+  RedSmartKnob/esphome.yaml
 
 configs=(devices/*/*.sendspin.yaml devices/*/*.controls.yaml)
 if [ ${#configs[@]} -eq 0 ]; then

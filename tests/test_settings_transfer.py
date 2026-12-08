@@ -32,10 +32,12 @@ async def import_(device: Device, document: object) -> dict:
 
 
 def esphome_object_id(name: str) -> str:
-    """The knob's own object id for an entity name (ESPHome's str_sanitize of
-    str_snake_case), which the settings file uses. It differs from the test
+    """The knob's own object id for an entity name, as the settings file has it.
+
+    ESPHome's str_sanitize of str_snake_case. It differs from the test
     client's: "Light⁄Fan Page: Enabled" is light___fan_page__enabled, one "_"
-    per byte of "⁄"."""
+    per byte of "⁄".
+    """
     return "".join(
         c
         if c.isascii() and (c.isalnum() or c in "-_")
@@ -60,7 +62,8 @@ def settings_file(**settings: object) -> dict:
 async def test_export_covers_exactly_the_config_entities(
     device: Device,
 ) -> None:
-    # Every entity HA lists under Configuration is in the file, and nothing else.
+    # Every entity HA lists under Configuration is in the file, and nothing
+    # else.
     await device.settle(1)
     exported = await export(device)
     assert exported["format"] == "red-smart-knob-settings"
@@ -73,9 +76,8 @@ async def test_export_covers_exactly_the_config_entities(
     }
     assert set(exported["settings"]) == set(config.values())
     for object_id, key in config.items():
-        if not isinstance(
-            exported["settings"][key], dict
-        ):  # lights are checked elsewhere
+        # lights are checked elsewhere
+        if not isinstance(exported["settings"][key], dict):
             assert exported["settings"][key] == device.state_of(
                 object_id
             ), object_id
@@ -165,9 +167,8 @@ async def test_import_skips_unknown_and_invalid_settings(
 async def test_import_rejects_other_files(
     device: Device, document: object
 ) -> None:
-    device.expect_errors(
-        r"\[json"
-    )  # the JSON parser's own error, for "not json"
+    # the JSON parser's own error, for "not json"
+    device.expect_errors(r"\[json")
     await device.settle(1)
     before = device.state_of("screen_timeout_delay")
     result = await import_(device, document)

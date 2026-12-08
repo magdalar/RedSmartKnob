@@ -1,5 +1,8 @@
-"""Display settings and content: screen rotation, the time page's weather and
-indoor temperature, and the date and time formats."""
+"""Display settings and content.
+
+Screen rotation, the time page's weather and indoor temperature, and the date
+and time formats.
+"""
 
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ CLOCK_BOX = (30, 64, 330, 128)
 
 
 def rotated(point: tuple[int, int], degrees: int) -> tuple[int, int]:
-    """Where `point` ends up on screen with the UI rotated clockwise by `degrees`."""
+    """Where `point` ends up on screen with the UI rotated by `degrees` (cw)."""
     a = math.radians(degrees)
     dx, dy = point[0] - CENTER[0], point[1] - CENTER[1]
     return (
@@ -92,7 +95,7 @@ async def test_weather_and_indoor_temperature(
 async def shows_like_literal(
     device: Device, setting: str, fmt: str, box: tuple[int, int, int, int]
 ) -> bool:
-    """Whether `fmt` draws the same as the text Python's strftime makes of it now.
+    """Whether `fmt` draws the same as Python's strftime of it now.
 
     The knob's clock comes from the fake HA (aioesphomeapi answers with this
     machine's time and zone), so the two agree unless the minute turns over in

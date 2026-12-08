@@ -53,9 +53,8 @@ async def test_ha_disconnect_and_reconnect(device: Device) -> None:
     await device.tap(180, 198)  # play/pause in the controls popup
     await device.settle(0.5)
     assert "set_media_play_pause triggered." in device.log()
-    assert (
-        "'media_player.media_play_pause' dropped" not in device.log()
-    )  # not even tried
+    # not even tried
+    assert "'media_player.media_play_pause' dropped" not in device.log()
     assert player.state == "playing"
 
     # Meanwhile another remote skips a track. HA has the new state; nothing

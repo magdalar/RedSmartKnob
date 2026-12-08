@@ -1,4 +1,4 @@
-"""Moving between pages with the knob and swipes, and the media controls popup."""
+"""Moving between pages with the knob and swipes; the media controls popup."""
 
 from __future__ import annotations
 
@@ -9,10 +9,8 @@ from fake_ha import FakeMediaPlayer
 
 pytestmark = pytest.mark.asyncio
 
-SWIPE_LEFT = (
-    (270, 180),
-    (90, 180),
-)  # next page; clear of the media page's progress arc
+# next page; clear of the media page's progress arc
+SWIPE_LEFT = ((270, 180), (90, 180))
 SWIPE_RIGHT = ((90, 180), (270, 180))  # previous page
 SWIPE_UP = ((180, 270), (180, 90))
 SWIPE_DOWN = ((180, 90), (180, 270))

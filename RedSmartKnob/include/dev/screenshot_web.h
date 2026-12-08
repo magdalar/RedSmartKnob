@@ -70,8 +70,8 @@ class ScreenshotHandler : public AsyncWebHandler {
   void send_bmp_(httpd_req_t* r, const lv_draw_buf_t* screen,
                  const lv_draw_buf_t* top) {
     const uint32_t w = screen->header.w, h = screen->header.h;
-    const uint32_t row_bytes =
-        (w * 3 + 3) & ~3u;  // BMP rows are padded to 4 bytes
+    // BMP rows are padded to 4 bytes
+    const uint32_t row_bytes = (w * 3 + 3) & ~3u;
     uint8_t header[54] = {'B', 'M'};
     put32(header + 2, 54 + row_bytes * h);
     put32(header + 10, 54);  // pixel data offset
@@ -123,8 +123,8 @@ class ScreenshotHandler : public AsyncWebHandler {
 
 inline void start_screenshot_web() {
   auto* base = esphome::web_server_base::global_web_server_base;
-  base->add_handler(
-      new ScreenshotHandler());  // NOLINT(cppcoreguidelines-owning-memory)
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+  base->add_handler(new ScreenshotHandler());
   base->init();
 }
 

@@ -1,4 +1,4 @@
-"""The device's own entities, as Home Assistant sees them, and their saved values."""
+"""The device's own entities, as HA sees them, and their saved values."""
 
 from __future__ import annotations
 

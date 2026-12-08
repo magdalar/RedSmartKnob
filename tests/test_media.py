@@ -1,5 +1,7 @@
-"""Media state reaching all three views: the time page's panel, the media page and
-the controls popup."""
+"""Media state reaching all three views.
+
+The time page's panel, the media page and the controls popup.
+"""
 
 from __future__ import annotations
 
@@ -102,8 +104,8 @@ async def test_skip_by_another_remote_reaches_view(
 async def test_media_type_follows_content_id(
     device: Device, content_id: str, media_type: str
 ) -> None:
-    # The knob shows no media type on screen; HA sees it as "Current Media Type",
-    # and it picks the sleep timer and whether mute pauses (audiobooks).
+    # The knob shows no media type on screen; HA sees it as "Current Media
+    # Type", and it picks the sleep timer and whether mute pauses (audiobooks).
     track = Track("Title", "Artist", "Album", 600, content_id)
     device.add_ha_entity(FakeMediaPlayer(tracks=[track], playing=True))
     await device.wait_for_state("current_media_type", media_type)

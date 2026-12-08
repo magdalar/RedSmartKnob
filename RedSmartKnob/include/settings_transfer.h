@@ -5,10 +5,11 @@
 //
 //   {"format": "red-smart-knob-settings", "version": 1,
 //    "device": "redknob-controls-a1b2c3", "firmware": "2026.12.1",
-//    "settings": {"screen_timeout_delay": 120, "screen_rotation": "180°",
-//                 "playlist_1": "library://playlist/1", "display_album_art":
-//                 true, "theme_accent_color": {"on": true, "brightness": 1,
-//                                        "rgb": [1, 0, 0.5]}, ...}}
+//    "settings": {
+//      "screen_timeout_delay": 120, "screen_rotation": "180°",
+//      "playlist_1": "library://playlist/1", "display_album_art": true,
+//      "theme_accent_color": {"on": true, "brightness": 1, "rgb": [1, 0, 0.5]},
+//      ...}}
 //
 // There is no list of settings to keep in step: export walks the entities, so
 // a new config entity is exported and imported as soon as it exists.
@@ -164,14 +165,14 @@ inline void export_settings(JsonObject root) {
 
 // What an import did, by object id.
 struct ImportResult {
-  bool ok{false};     // the document was understood (some settings may still be
-                      // skipped)
+  // the document was understood (some settings may still be skipped)
+  bool ok{false};
   std::string error;  // why not, when !ok
   std::vector<std::string> changed, unchanged, unknown, invalid;
-  std::vector<std::string>
-      missing;  // settings on this knob that the file lacks
-  std::vector<std::string>
-      renamed;  // "old_id -> new_id", for keys the file has under an old name
+  // settings on this knob that the file lacks
+  std::vector<std::string> missing;
+  // "old_id -> new_id", for keys the file has under an old name
+  std::vector<std::string> renamed;
 
   void to_json(JsonObject root) const {
     root["ok"] = ok;

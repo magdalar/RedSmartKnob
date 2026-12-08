@@ -20,8 +20,8 @@ inline std::string media_label_text(const std::string& in) {
       pending_space = false;
     }
     out += c;
-    if (out.size() > MAX_BYTES + 3)
-      break;  // enough to find a character boundary
+    // enough to find a character boundary
+    if (out.size() > MAX_BYTES + 3) break;
   }
   if (out.size() > MAX_BYTES) {
     size_t n = MAX_BYTES;

@@ -1,5 +1,7 @@
-"""Timers. The host build shortens some (tests/host/controls.yaml): the reboot after
-an entity setting changes takes 3s instead of 60s, and a sleep-timer minute 1s.
+"""Timers.
+
+The host build shortens some (tests/host/controls.yaml): the reboot after an
+entity setting changes takes 3s instead of 60s, and a sleep-timer minute 1s.
 """
 
 from __future__ import annotations
@@ -173,7 +175,8 @@ async def test_changes_while_screen_off_show_on_wake(
 
 
 async def test_backlight_switched_from_ha(device: Device) -> None:
-    # The backlight's own on/off pauses and resumes the UI, however it's switched.
+    # The backlight's own on/off pauses and resumes the UI, however it's
+    # switched.
     await device.settle(1)
     key = device.entities["display_backlight"].key
     device.client.light_command(key, state=False)

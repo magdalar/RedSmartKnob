@@ -1,4 +1,6 @@
-"""Memory use of a test run, reported at the end and in tests/output/memory.json.
+"""Memory use of a test run.
+
+Reported at the end of the run and in tests/output/memory.json:
 
 - Per test, the firmware's and Xvfb's peak resident memory (VmHWM), recorded by
   the fixtures in conftest.py as user properties, so they reach the controller
@@ -30,7 +32,7 @@ def _children_map() -> dict[int, list[int]]:
         if not entry.name.isdigit():
             continue
         try:
-            stat = Path(entry.path, "stat").read_text()
+            stat = Path(entry.path, "stat").read_text(encoding="utf-8")
         except OSError:
             continue
         ppid = int(stat.rsplit(")", 1)[1].split()[1])
@@ -49,7 +51,11 @@ def _descendants(pid: int) -> list[int]:
 
 def _pss_kb(pid: int) -> int:
     try:
-        for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
+        for line in (
+            Path(f"/proc/{pid}/smaps_rollup")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        ):
             if line.startswith("Pss:"):
                 return int(line.split()[1])
     except OSError:
@@ -58,6 +64,7 @@ def _pss_kb(pid: int) -> int:
 
 
 class Sampler(threading.Thread):
+    """Samples the summed PSS of the run's processes, twice a second."""
 
     def __init__(self) -> None:
         super().__init__(daemon=True)
@@ -78,6 +85,7 @@ class Sampler(threading.Thread):
 
 
 class MemoryReport:
+    """The pytest plugin: collects each test's peaks and reports the run's."""
 
     def __init__(self, controller: bool) -> None:
         self.tests: dict[str, dict[str, int]] = {}
@@ -132,24 +140,31 @@ class MemoryReport:
         OUTPUT.parent.mkdir(exist_ok=True)
         OUTPUT.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
 
-        mb = lambda kb: f"{kb / 1024:.0f} MB"  # noqa: E731
+        def mb(kb: float) -> str:
+            return f"{kb / 1024:.0f} MB"
+
         tr = terminalreporter
         tr.section("memory")
         tr.write_line(
-            f"run peak (PSS of all processes it started): {mb(self.sampler.peak_kb)}, "
-            f"{self.sampler.peak_processes} processes, at {self.sampler.peak_at:.0f}s"
+            "run peak (PSS of all processes it started):"
+            f" {mb(self.sampler.peak_kb)},"
+            f" {self.sampler.peak_processes} processes,"
+            f" at {self.sampler.peak_at:.0f}s"
         )
         if firmware:
+            firmware_median = summary["firmware_peak_rss_kb"]["median"]
+            xvfb_max = summary["xvfb_peak_rss_kb"]["max"]
             tr.write_line(
                 f"firmware peak RSS: max {mb(firmware[0][0])}, "
-                f"median {mb(summary['firmware_peak_rss_kb']['median'])}; "
-                f"Xvfb max {mb(summary['xvfb_peak_rss_kb']['max'])}"
+                f"median {mb(firmware_median)}; Xvfb max {mb(xvfb_max)}"
             )
             for kb, nodeid in firmware[:3]:
                 tr.write_line(f"  {mb(kb):>7}  {nodeid}")
-        tr.write_line(
-            f"details: {OUTPUT.relative_to(Path.cwd()) if OUTPUT.is_relative_to(Path.cwd()) else OUTPUT}"
+        cwd = Path.cwd()
+        details = (
+            OUTPUT.relative_to(cwd) if OUTPUT.is_relative_to(cwd) else OUTPUT
         )
+        tr.write_line(f"details: {details}")
 
 
 def pytest_configure(config: pytest.Config) -> None:

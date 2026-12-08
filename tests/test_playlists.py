@@ -116,9 +116,8 @@ async def test_shuffle_button(device: Device) -> None:
     assert player.shuffle
     await device.settle(0.5)
     assert device.x.screenshot().crop(SHUFFLE_ICON) != icon_off
-    assert (
-        device.state_of("current_page") == "playlists"
-    )  # it doesn't leave the page
+    # it doesn't leave the page
+    assert device.state_of("current_page") == "playlists"
 
     # A playlist then plays shuffled.
     device.actions.clear()

@@ -33,11 +33,13 @@ while getopts "f:p:o:" opt; do
   esac
 done
 
-# Shift off the parsed options so $1, $2, etc. point to any remaining non-flag arguments
+# Shift off the parsed options so $1, $2, etc. point to any remaining non-flag
+# arguments
 shift $((OPTIND - 1))
 
 # Validation: Check if any required variables are still empty
-if [ -z "$FW_VERSION" ] || [ -z "$PAGES_BASE_URL" ] || [ -z "$OUTPUT_DIR" ]; then
+if [ -z "$FW_VERSION" ] || [ -z "$PAGES_BASE_URL" ] \
+  || [ -z "$OUTPUT_DIR" ]; then
   echo "Error: Missing required arguments." >&2
   usage
 fi
@@ -84,14 +86,16 @@ done
 
 {
   echo '<!doctype html>'
-  echo '<html><head><meta charset="utf-8"><title>Firmware pages</title><meta name="viewport" content="width=device-width"><style>li { margin: 4px 0 }</style></head><body>'
+  echo '<html><head><meta charset="utf-8"><title>Firmware pages</title>'
+  echo '<meta name="viewport" content="width=device-width">'
+  echo '<style>li { margin: 4px 0 }</style></head><body>'
   echo '<h1>Firmware pages</h1><ul>'
   for config in "${configs[@]}"; do
     name="$(basename "${config%.yaml}")"
     echo "<li><a href=\"./$name/\">$name</a></li>"
   done
   echo '</ul></body></html>'
-} > ${OUTPUT_DIR}/index.html
+} > "${OUTPUT_DIR}/index.html"
 
 if [ "$failed" -ne 0 ]; then
   echo "One or more configs failed."

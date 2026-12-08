@@ -24,9 +24,8 @@ from jinja2 import StrictUndefined
 from jinja2 import Undefined
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-DEFAULT_PLAYER = (
-    "media_player.not_set_yet"  # the default `mediaplayer` substitution
-)
+# the default `mediaplayer` substitution
+DEFAULT_PLAYER = "media_player.not_set_yet"
 DEFAULT_LIGHT = "light.not_set_yet"
 DEFAULT_FAN = "fan.not_set_yet"
 
@@ -69,18 +68,24 @@ class FakeEntity:
         return {}
 
     def handle(self, action: str, data: Mapping[str, str]) -> bool:
-        """Apply `action` ("domain.service"); return whether the state may have changed."""
+        """Apply `action` ("domain.service").
+
+        Returns:
+            Whether the state may have changed.
+        """
+        del action, data  # Unused.
         return False
 
     def respond(self, action: str, data: Mapping[str, object]) -> object:
-        """The response of an action that returns one (like media_player.browse_media).
+        """The response of an action that returns one.
 
-        Raise to make the action fail, as HA does: the device gets the message.
+        Like media_player.browse_media. Raise to make the action fail, as HA
+        does: the device gets the message.
         """
         raise LookupError(f"{self.entity_id} has no response for {action}")
 
 
-# ------------------------------------------------------------------ media player
+# ---------------------------------------------------------------- media player
 
 
 @dataclass
@@ -90,9 +95,8 @@ class Track:
     album: str
     duration: int  # seconds
     content_id: str
-    picture: str | None = (
-        None  # entity_picture: a path on HA, like "/api/media_player_proxy/..."
-    )
+    # entity_picture: a path on HA, like "/api/media_player_proxy/..."
+    picture: str | None = None
 
 
 def sample_tracks(prefix: str = "library://track") -> list[Track]:
@@ -146,7 +150,7 @@ class FakeMediaPlayer(FakeEntity):
 
     @property
     def position(self) -> float:
-        """Where playback is now, counting time spent playing since the last report."""
+        """Where playback is now, counting time played since the last report."""
         if self.playing:
             return self._position + (self.clock() - self._since)
         return self._position
@@ -223,7 +227,7 @@ class FakeMediaPlayer(FakeEntity):
         return super().respond(action, data)
 
 
-# ------------------------------------------------------------------ light and fan
+# --------------------------------------------------------------- light and fan
 
 
 class FakeLight(FakeEntity):
@@ -291,9 +295,8 @@ class FakeFan(FakeEntity):
         super().__init__(entity_id)
         self.on = on
         self.speed_count = speed_count
-        self.speed = (
-            speed if speed is not None else speed_count
-        )  # 1..speed_count
+        # 1..speed_count
+        self.speed = speed if speed is not None else speed_count
 
     @property
     def percentage(self) -> int:
@@ -332,7 +335,7 @@ class FakeFan(FakeEntity):
         return True
 
 
-# -------------------------------------------------------------- action responses
+# ------------------------------------------------------------ action responses
 
 FAKE_MA_CONFIG_ENTRY = "fake_music_assistant_entry"
 
@@ -344,13 +347,14 @@ def _to_json(value: object) -> str:
 def render_template(
     template: str, variables: Mapping[str, object], *, strict: bool = False
 ) -> object:
-    """Render a template roughly as HA does, for data templates and response templates.
+    """Render a template roughly as HA does.
 
-    HA's sandbox (no mutating lists or dicts), its `to_json` filter and
-    `config_entry_id()` (every entity belongs to FAKE_MA_CONFIG_ENTRY), strict
-    undefined variables when HA renders strictly (response templates), and the
-    result parsed as a Python literal where it is one: "25" becomes 25, a
-    rendered dict becomes a dict, while JSON with true/false/null stays text.
+    For data templates and response templates: HA's sandbox (no mutating lists
+    or dicts), its `to_json` filter and `config_entry_id()` (every entity
+    belongs to FAKE_MA_CONFIG_ENTRY), strict undefined variables when HA
+    renders strictly (response templates), and the result parsed as a Python
+    literal where it is one: "25" becomes 25, a rendered dict becomes a dict,
+    while JSON with true/false/null stays text.
     """
     env = ImmutableSandboxedEnvironment(
         undefined=StrictUndefined if strict else Undefined
@@ -374,9 +378,8 @@ class LibraryItem:
     """A Music Assistant library item: an audiobook, album, artist, ..."""
 
     name: str
-    media_type: (
-        str  # MA's: audiobook, podcast, album, artist, playlist, track, radio
-    )
+    # MA's: audiobook, podcast, album, artist, playlist, track, radio
+    media_type: str
     uri: str
     image: str | None = None
     artists: list[str] = field(default_factory=list)
@@ -392,9 +395,8 @@ LIBRARY_DIRECTORIES = [
     ("podcasts", "Podcasts", "podcast"),
     ("audiobooks", "Audiobooks", "audiobook"),
 ]
-MA_BROWSE_LIMIT = (
-    500  # MA's browse listings show the first 500 items, no paging
-)
+# MA's browse listings show the first 500 items, no paging
+MA_BROWSE_LIMIT = 500
 
 
 def sample_library(
@@ -503,10 +505,11 @@ class FakeMusicLibrary:
     def get_library(self, data: Mapping[str, object]) -> dict[str, object]:
         if data.get("config_entry_id") != FAKE_MA_CONFIG_ENTRY:
             raise ValueError(
-                f"unknown config entry: {data.get('config_entry_id')!r}"
+                f"unknown config entry: {data.get("config_entry_id")!r}"
             )
         limit, offset = data.get("limit", 25), data.get("offset", 0)
-        # HA's schema takes numbers, not text: the device has to send a template.
+        # HA's schema takes numbers, not text: the device has to send a
+        # template.
         if not isinstance(limit, int) or not isinstance(offset, int):
             raise ValueError(
                 f"limit and offset must be numbers: {limit!r}, {offset!r}"

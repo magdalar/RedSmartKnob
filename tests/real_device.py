@@ -46,9 +46,11 @@ BOOT_TIMEOUT = 60
 
 
 def http(method: str, url: str, **kwargs: object) -> requests.Response:
-    """A request to the knob, tried again if it fails on the way: a proxy (the
-    egress proxy here) may reuse a kept-alive connection the knob has since
-    closed, which comes back as 502."""
+    """A request to the knob, tried again if it fails on the way.
+
+    A proxy (the egress proxy here) may reuse a kept-alive connection the knob
+    has since closed, which comes back as 502.
+    """
     for attempt in range(4):
         try:
             r = requests.request(method, url, timeout=30, **kwargs)
@@ -112,10 +114,11 @@ class _Running:
 
 
 class RealDevice(Device):
+    """A knob flashed with a dev config, driven over the network like Device."""
 
     def __init__(
         self,
-        http: str,
+        http_url: str,
         api_host: str,
         api_port: int,
         key: str,
@@ -124,7 +127,7 @@ class RealDevice(Device):
     ) -> None:
         super().__init__(None, None, None, log_path)
         self.x = RemoteScreen(self)
-        self.http = http.rstrip("/")
+        self.http = http_url.rstrip("/")
         self.api_host, self.api_port, self.key = api_host, api_port, key
         self.defaults = defaults
         self.log_client: APIClient | None = None
@@ -150,7 +153,7 @@ class RealDevice(Device):
             try:
                 await client.connect(on_stop=self._on_log_stop, login=True)
                 break
-            except Exception:
+            except Exception:  # pylint: disable=broad-exception-caught
                 if asyncio.get_running_loop().time() > deadline:
                     raise
                 await asyncio.sleep(1)
@@ -172,13 +175,17 @@ class RealDevice(Device):
         client.subscribe_logs(on_log, log_level=LogLevel.LOG_LEVEL_DEBUG)
 
     async def _on_log_stop(self, expected: bool) -> None:
+        del expected  # Unused.
         self.log_client = None
         self._restarted.set()
 
     # -- power
 
     async def boot(self, connect: bool = True) -> None:
-        """Connect to the knob (it boots by itself), and the fake HA unless `connect` is False."""
+        """Connect to the knob, and the fake HA unless `connect` is False.
+
+        The knob boots by itself.
+        """
         self._reset_connection()
         self.boots += 1
         with self.log_path.open("a") as log:
@@ -189,7 +196,7 @@ class RealDevice(Device):
             await self.connect_ha()
 
     async def start(self, connect: bool) -> None:
-        """Start a test: the host build's fresh-boot settings, then a restart."""
+        """Start a test: the host build's fresh-boot settings and a restart."""
         await self._connect_log()
         result = self.import_settings(self.defaults)
         assert result["ok"] and not result["invalid"], result
@@ -198,7 +205,10 @@ class RealDevice(Device):
         await self.boot(connect)
 
     async def restart(self) -> None:
-        """Press Restart and wait for the knob to go and come back (not connected)."""
+        """Press Restart and wait for the knob to go and come back.
+
+        Don't connect to it again.
+        """
         await self.shutdown_ha()
         if self.log_client is None:
             await self._connect_log()
@@ -212,7 +222,7 @@ class RealDevice(Device):
         if self.client is not None:
             try:
                 await self.client.disconnect()
-            except Exception:
+            except Exception:  # pylint: disable=broad-exception-caught
                 pass
             self.client = None
 
@@ -222,20 +232,21 @@ class RealDevice(Device):
             try:
                 self.x.release()
                 await self.log_client.disconnect()
-            except Exception:
+            except Exception:  # pylint: disable=broad-exception-caught
                 pass
             self.log_client = None
 
     async def power_cycle(self) -> None:
-        """The closest a knob on the network gets: a restart. Nothing unsaved is lost."""
+        """The closest a knob on the network gets: a restart.
+
+        Nothing unsaved is lost.
+        """
         await self.restart()
         await self.boot()
 
     async def wait_for_restart(self, timeout: float = 10) -> None:
         """Wait for the knob to restart itself, then connect again."""
-        await wait_for(
-            lambda: self._restarted.is_set(), timeout, "the knob to restart"
-        )
+        await wait_for(self._restarted.is_set, timeout, "the knob to restart")
         await self.shutdown_ha()
         self.log_client = None
         await self._connect_log()
@@ -271,8 +282,10 @@ class RealDevice(Device):
 async def knob_action(
     api_host: str, api_port: int, key: str, name: str
 ) -> object:
-    """Call one of the knob's dev actions that respond (test_hold, test_recover,
-    test_state) on a connection of its own; returns its JSON, if any."""
+    """Call one of the knob's dev actions that respond; return its JSON, if any.
+
+    test_hold, test_recover or test_state, on a connection of its own.
+    """
     client = APIClient(
         api_host, api_port, None, noise_psk=key, client_info=TEST_CLIENT
     )

@@ -186,8 +186,9 @@ BOOK_TITLE = (
     "The Extraordinarily Long and Winding Chronicles, Book Three: The Return"
 )
 BOOK_DESCRIPTION = (
-    "Book Three.\n\nOur heroes return to the city of their birth, where nothing is as "
-    "they left it.\r\n\tNarrated by Someone Famous. Unabridged.\n" * 40
+    "Book Three.\n\nOur heroes return to the city of their birth, "
+    "where nothing is as they left it.\r\n"
+    "\tNarrated by Someone Famous. Unabridged.\n" * 40
 )
 
 
@@ -232,7 +233,8 @@ async def test_audiobook_title_and_description(
 
 
 async def test_fast_knob_spins(device: Device) -> None:
-    # 40 steps forward as fast as the API takes them: time, media, playlists, ...
+    # 40 steps forward as fast as the API takes them: time, media, playlists,
+    # ...
     await device.settle(1)
     for _ in range(40):
         await device.call("test_knob_left")
@@ -265,7 +267,9 @@ async def test_burst_of_updates(device: Device) -> None:
 
 
 def rss_kb(pid: int) -> int:
-    for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+    for line in (
+        Path(f"/proc/{pid}/status").read_text(encoding="utf-8").splitlines()
+    ):
         if line.startswith("VmRSS:"):
             return int(line.split()[1])
     raise AssertionError("no VmRSS")
@@ -324,7 +328,8 @@ async def test_track_and_art_soak(
     growth_kb = max(second) - max(first)
     print(
         f"soak: {step} changes, {len(image_server.requests)} covers fetched, "
-        f"RSS {samples[0] // 1024}..{max(samples) // 1024} MB, growth {growth_kb} kB"
+        f"RSS {samples[0] // 1024}..{max(samples) // 1024} MB,"
+        f" growth {growth_kb} kB"
     )
     assert len(image_server.requests) >= step // 2
     assert (

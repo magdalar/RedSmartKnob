@@ -1,5 +1,8 @@
-"""Volume and mute. The controls popup has the knob's only volume control, a slider;
-mute has no control on the knob, so it only comes from HA."""
+"""Volume and mute.
+
+The controls popup has the knob's only volume control, a slider; mute has no
+control on the knob, so it only comes from HA.
+"""
 
 from __future__ import annotations
 
@@ -46,9 +49,8 @@ async def test_slider_sets_volume(device: Device, gesture: str) -> None:
     level = float(call.data["volume_level"])
     assert level == pytest.approx(0.83 if gesture == "tap" else 0.20, abs=0.05)
     assert player.volume == level
-    await wait_for_log(
-        device, f"Current volume: {level * 100:.1f}%"
-    )  # HA's reply
+    # HA's reply
+    await wait_for_log(device, f"Current volume: {level * 100:.1f}%")
 
 
 async def test_remote_volume_change(device: Device, check_screen) -> None:
@@ -59,9 +61,8 @@ async def test_remote_volume_change(device: Device, check_screen) -> None:
     device.publish(player)
     await wait_for_log(device, "Current volume: 25.0%")
     await device.settle(0.5)
-    check_screen(
-        "volume_25_popup", masks=POPUP_PROGRESS
-    )  # slider at 25%, "Vol: 25%"
+    # slider at 25%, "Vol: 25%"
+    check_screen("volume_25_popup", masks=POPUP_PROGRESS)
 
 
 async def test_remote_mute_and_unmute(device: Device, check_screen) -> None:
@@ -72,9 +73,8 @@ async def test_remote_mute_and_unmute(device: Device, check_screen) -> None:
     device.publish(player)
     await wait_for_log(device, "Muted.")
     await device.settle(0.5)
-    check_screen(
-        "volume_muted_popup", masks=POPUP_PROGRESS
-    )  # slider at 0, "Mute"
+    # slider at 0, "Mute"
+    check_screen("volume_muted_popup", masks=POPUP_PROGRESS)
     assert player.state == "playing"  # music keeps playing when muted
 
     player.muted = False

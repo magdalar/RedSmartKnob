@@ -30,12 +30,17 @@ NAMED_COLOURS = {
 
 
 def colour_for(name: str) -> tuple[int, int, int]:
-    """The art's main colour: a named one, `rrggbb` hex, or one derived from the name."""
+    """The art's main colour.
+
+    A named one, `rrggbb` hex, or one derived from the name.
+    """
     if name in NAMED_COLOURS:
         return NAMED_COLOURS[name]
     if len(name) == 6:
         try:
-            return tuple(int(name[i : i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+            return tuple(  # type: ignore[return-value]
+                int(name[i : i + 2], 16) for i in (0, 2, 4)
+            )
         except ValueError:
             pass
     digest = hashlib.sha256(name.encode()).digest()
@@ -56,14 +61,16 @@ def make_art(name: str, size: int = 300) -> bytes:
 
 
 class ImageServer:
+    """Serves generated album art on 127.0.0.1, recording each request."""
 
     def __init__(self) -> None:
         self.requests: list[str] = []
         server = self
 
         class Handler(BaseHTTPRequestHandler):
+            """Answers each GET with the art its path names."""
 
-            def do_GET(self) -> None:  # noqa: N802 (http.server's name)
+            def do_GET(self) -> None:  # pylint: disable=invalid-name
                 server.requests.append(self.path)
                 path = self.path.split("?", 1)[0]
                 if not (path.startswith("/art/") and path.endswith(".jpg")):
