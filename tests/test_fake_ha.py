@@ -193,7 +193,6 @@ async def action_response(device: Device, action: str, limit: int = 30,
 
 
 @pytest.mark.asyncio
-@pytest.mark.host_only("test_ha_action_response is in tests/host/controls.yaml only")
 async def test_firmware_gets_entity_action_response(device: Device) -> None:
     device.add_ha_entity(FakeMediaPlayer(library=FakeMusicLibrary()))
     line = await action_response(device, "media_player.browse_media")
@@ -204,7 +203,6 @@ async def test_firmware_gets_entity_action_response(device: Device) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.host_only("test_ha_action_response is in tests/host/controls.yaml only")
 async def test_firmware_gets_templated_response(device: Device) -> None:
     library = FakeMusicLibrary(sample_library(audiobooks=5))
     device.ha_responders["music_assistant.get_library"] = lambda data: library.get_library(
@@ -223,7 +221,6 @@ async def test_firmware_gets_templated_response(device: Device) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.host_only("test_ha_action_response is in tests/host/controls.yaml only")
 async def test_firmware_gets_action_error(device: Device) -> None:
     line = await action_response(device, "music_assistant.get_library")
     assert line == "Action failed: nothing answers music_assistant.get_library"

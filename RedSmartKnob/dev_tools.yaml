@@ -68,6 +68,33 @@ api:
       then:
         - api.respond:
             data: !lambda 'test_run::to_json(root);'
+    # Call an HA action that returns a response, the way the media browser
+    # will (tests/test_fake_ha.py): `limit` and the config entry go as data
+    # templates, since HA wants numbers there. The response, or the error, is
+    # logged. On a knob it also shows how a large response fits in its memory.
+    - action: test_ha_action_response
+      variables:
+        ha_action: string
+        entity_id: string
+        limit: int
+        response_template: string
+      then:
+        - homeassistant.action:
+            action: !lambda 'return ha_action;'
+            data:
+              entity_id: !lambda 'return entity_id;'
+            data_template:
+              config_entry_id: !lambda 'return "{{ config_entry_id(\"" + entity_id + "\") }}";'
+              limit: !lambda 'return "{{ " + std::to_string(limit) + " }}";'
+            capture_response: true
+            response_template: !lambda 'return response_template;'
+            on_success:
+              - lambda: |-
+                  std::string out;
+                  serializeJson(response, out);
+                  ESP_LOGI("test_hooks", "Action response: %s", out.c_str());
+            on_error:
+              - lambda: 'ESP_LOGW("test_hooks", "Action failed: %s", error.c_str());'
     # Turn the knob one step: the scripts the rotary encoder runs
     # (devices/*/device/rotary_knob.yaml).
     - action: test_knob_left

@@ -173,6 +173,8 @@ helpers every build uses):
     the touchscreen reports a finger: the `on_touch` / `on_release` actions
     run and LVGL sees it. A tap is a press and a release at one point; a swipe
     is a press, a series of moves and a release, a few milliseconds apart.
+- `test_ha_action_response` has the knob call an HA action that returns data
+  (as the media browser will) and log the answer, or the error.
 - A test run can hold the knob: `test_hold` saves its settings on the knob and
   keeps Home Assistant out (only HA; other clients can still connect), until
   `test_recover` puts the settings back and lets HA in again. Both last across

@@ -153,8 +153,10 @@ inline void keep_ha_out() {
       block(peer);
     else if (!is_blocked(peer) || strcmp(state().tests.data(), peer) == 0)
       continue;  // not HA's, or the tests' too: wait for its hello
+    // Before its hello, a connection's name is its address.
+    bool named = name != nullptr && name[0] != 0 && strcmp(name, peer) != 0;
     ESP_LOGW(TAG, "Test run in progress: closing API connection from %s (%s)", peer,
-             name != nullptr && name[0] ? name : "before its hello");
+             named ? name : "before its hello");
     conn->on_fatal_error();
   }
 }
