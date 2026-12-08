@@ -25,6 +25,7 @@ What's different on a knob:
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import io
 import json
 from pathlib import Path
@@ -101,6 +102,21 @@ class RemoteScreen:
     def release(self) -> None:
         self._send("test_touch_release")
 
+    def tap(self, x: int, y: int, hold_ms: int) -> None:
+        self._send("test_touch_tap", x=x, y=y, hold_ms=hold_ms)
+
+    def swipe(
+        self, start: tuple[int, int], end: tuple[int, int], duration_ms: int
+    ) -> None:
+        self._send(
+            "test_touch_swipe",
+            x0=start[0],
+            y0=start[1],
+            x1=end[0],
+            y1=end[1],
+            duration_ms=duration_ms,
+        )
+
 
 class _Running:
     """`device.proc` for a knob: running while its API answers."""
@@ -134,6 +150,45 @@ class RealDevice(Device):
         self.services_any: dict = {}  # the actions, from the log connection
         self.proc = _Running(self)
         self._restarted = asyncio.Event()
+
+    async def tap(self, x: int, y: int, hold: float = 0.15) -> None:
+        """Tap on the knob itself (test_touch_tap).
+
+        Over the network a hold can stretch past LVGL's long-press time, and a
+        long press doesn't click; so the knob times the hold.
+        """
+        await self._on_knob(lambda: self.x.tap(x, y, round(hold * 1000)), "tap")
+
+    async def swipe(
+        self,
+        start: tuple[int, int],
+        end: tuple[int, int],
+        duration: float = 0.3,
+        steps: int = 60,
+    ) -> None:
+        """Swipe on the knob itself (test_touch_swipe).
+
+        Moves sent one by one over the network arrive in bursts, and LVGL drops
+        a gesture when one of its reads sees no movement; so the knob times the
+        steps. `steps` is the host's and is ignored here.
+        """
+        del steps
+        await self._on_knob(
+            lambda: self.x.swipe(start, end, round(duration * 1000)), "swipe"
+        )
+
+    async def _on_knob(self, send: Callable[[], None], what: str) -> None:
+        """Send a gesture the knob times itself, and wait until it's done."""
+        await self.caught_up()
+        pressed = self._log_count("Touch at (")
+        released = self._log_count("Touch released")
+        send()
+        await wait_for(
+            lambda: self._log_count("Touch at (") > pressed
+            and self._log_count("Touch released") > released,
+            10,
+            f"the knob to finish the {what}",
+        )
 
     def _api_client(self) -> APIClient:
         return APIClient(

@@ -129,3 +129,41 @@ api:
         - lambda: touch_inject::release(id(my_touchscreen));
         # The tests wait for this, as for the host build's on_release log.
         - logger.log: "Touch released"
+    # A tap, timed on the knob: press at (x, y) for hold_ms, then release.
+    # Sent as a press and a release over the network, the hold can stretch past
+    # LVGL's long-press time (400 ms), and a long press doesn't click.
+    - action: test_touch_tap
+      variables:
+        x: int
+        y: int
+        hold_ms: int
+      then:
+        - lambda: touch_inject::press(id(my_touchscreen), x, y);
+        - delay: !lambda "return hold_ms;"
+        - lambda: touch_inject::release(id(my_touchscreen));
+        - logger.log: "Touch released"
+    # A whole swipe, timed on the knob: press at (x0, y0), move to (x1, y1) in
+    # 20 steps over duration_ms, then release. Sent move by move over the
+    # network, steps arrive in bursts, and LVGL drops a gesture when one of its
+    # reads (every 30 ms) sees no movement.
+    - action: test_touch_swipe
+      variables:
+        x0: int
+        y0: int
+        x1: int
+        y1: int
+        duration_ms: int
+      then:
+        - lambda: touch_inject::press(id(my_touchscreen), x0, y0);
+        - repeat:
+            count: 20
+            then:
+              - delay: !lambda "return duration_ms / 20;"
+              - lambda: |-
+                  const int i = iteration + 1;
+                  touch_inject::move(id(my_touchscreen), x0 + (x1 - x0) * i / 20,
+                                     y0 + (y1 - y0) * i / 20);
+        # Let LVGL read the last position before the finger lifts.
+        - delay: 60ms
+        - lambda: touch_inject::release(id(my_touchscreen));
+        - logger.log: "Touch released"
