@@ -9,7 +9,8 @@ from contrast import AA_NORMAL, text_contrast
 from fake_ha import FakeMediaPlayer, Track
 from image_server import NAMED_COLOURS, ImageServer, colour_for
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio,
+              pytest.mark.host_only("the knob can't reach the test machine's image server")]
 
 # Points on the cover's outer band (the art's main colour), clear of the
 # lighter centre square and the info panel along the bottom.

@@ -154,6 +154,22 @@ scripts/test.sh                                   # under a minute once built
 ESPHOME_VERSION=2026.12.0 scripts/test.sh --devices  # try a new ESPHome release
 ```
 
+### Dev builds
+
+The `*.dev.yaml` configs include
+[`RedSmartKnob/dev_tools.yaml`](RedSmartKnob/dev_tools.yaml), which published
+firmware doesn't:
+
+- `http://<device address>/screenshot.bmp` returns what's on the screen as a
+  BMP: the active page with the top layer over it, as LVGL draws them. It
+  doesn't show the panel's rotation, colour order or backlight.
+- The HA actions `test_knob_left` and `test_knob_right` turn the knob one step,
+  as the rotary encoder does (also used by the host tests).
+
+```bash
+curl -o screen.bmp http://<device address>/screenshot.bmp
+```
+
 ### Settings files
 
 The settings file (see "Saving and restoring settings") covers every entity

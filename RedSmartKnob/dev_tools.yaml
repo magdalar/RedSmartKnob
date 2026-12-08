@@ -1,0 +1,49 @@
+# Tools for development, in the *.dev.yaml configs and the host test build
+# (tests/host/controls.yaml) only; published firmware doesn't include them.
+
+esphome:
+  includes:
+    # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
+    - include/screenshot_web.h
+    - include/touch_inject.h
+  build_flags:
+    - -DLV_USE_SNAPSHOT=1
+  on_boot:
+    # GET http://<knob>/screenshot.bmp: what LVGL shows, as a BMP (ESP32 only;
+    # on the host build this does nothing). Late in boot, once the network
+    # stack is up, as for the settings page (wifi.yaml).
+    - priority: -100
+      then:
+        - lambda: screenshot::start_screenshot_web();
+
+# Drive the knob from HA or a script (Developer tools > Actions, or the tests,
+# e.g. device.call("test_knob_left")). test_knob_left / test_knob_right run the
+# scripts the rotary encoder runs (devices/*/device/rotary_knob.yaml).
+api:
+  actions:
+    - action: test_knob_left
+      then:
+        - script.execute: knob_turn_left
+    - action: test_knob_right
+      then:
+        - script.execute: knob_turn_right
+    # Touch the screen (include/touch_inject.h): as the touchscreen reports a
+    # finger, so on_touch / on_release run and LVGL sees it. Coordinates are
+    # the screen's, 0-359.
+    - action: test_touch_press
+      variables:
+        x: int
+        y: int
+      then:
+        - lambda: touch_inject::press(id(my_touchscreen), x, y);
+    - action: test_touch_move
+      variables:
+        x: int
+        y: int
+      then:
+        - lambda: touch_inject::move(id(my_touchscreen), x, y);
+    - action: test_touch_release
+      then:
+        - lambda: touch_inject::release(id(my_touchscreen));
+        # The tests wait for this, as for the host build's on_release log.
+        - logger.log: "Touch released"

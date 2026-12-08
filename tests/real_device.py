@@ -1,0 +1,227 @@
+"""Running the tests against a real knob, flashed with a *.dev.yaml config.
+
+`pytest --device <address>` (see tests/README.md) swaps the host firmware for
+a knob on the network. The tests stay the same: `Device` is the same class
+with its firmware-process parts replaced, and `device.x` (the Xvfb screen on
+the host) becomes `RemoteScreen`, which takes screenshots from the knob's
+/screenshot.bmp and touches it through the dev-only test_touch_* actions
+(RedSmartKnob/dev_tools.yaml).
+
+What's different on a knob:
+
+- Each test starts from a restart, with the settings the host build has on a
+  fresh boot, imported through /settings.json. Settings that only the device
+  has (the backlight, say) are left alone. The knob's own settings are saved
+  before the run and put back after it.
+- The log comes from the API (a second connection, besides the fake HA).
+- `power_cycle()` can only restart it: tests that need power pulled, the host
+  process, or the test machine's image server are marked `host_only`.
+- Home Assistant must not be connected to the knob during the run: the fake
+  HA here would be fighting it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import re
+from pathlib import Path
+
+import pytest
+import requests
+from aioesphomeapi import APIClient, LogLevel
+from PIL import Image
+
+from conftest import SCREEN, Device, wait_for
+
+# How long a knob takes to come back after a restart, on the network.
+BOOT_TIMEOUT = 60
+
+
+class RemoteScreen:
+    """`device.x` on a real knob: the parts of XServer the tests use."""
+
+    def __init__(self, device: RealDevice) -> None:
+        self.device = device
+
+    def screenshot(self) -> Image.Image:
+        r = requests.get(f"{self.device.http}/screenshot.bmp", timeout=30)
+        r.raise_for_status()
+        image = Image.open(io.BytesIO(r.content)).convert("RGB")
+        # LVGL's picture is before the display's rotation; the host's is after.
+        rotation = str(self.device.state_of("screen_rotation") or "0").rstrip("°")
+        if rotation in ("90", "180", "270"):
+            image = image.rotate(-int(rotation), expand=True)
+        assert image.size == SCREEN, image.size
+        return image
+
+    # The host's are synchronous; these send the action and return, in order.
+    def _send(self, action: str, **data: object) -> None:
+        client = self.device.client or self.device.log_client
+        asyncio.get_running_loop().create_task(
+            client.execute_service(self.device.services_any[action], data))
+
+    def move(self, x: int, y: int) -> None:
+        self._send("test_touch_move", x=x, y=y)
+
+    def press(self, x: int, y: int) -> None:
+        self._send("test_touch_press", x=x, y=y)
+
+    def release(self) -> None:
+        self._send("test_touch_release")
+
+
+class _Running:
+    """`device.proc` for a knob: running while its API answers."""
+
+    def __init__(self, device: RealDevice) -> None:
+        self.device = device
+        self.returncode = None
+
+    def poll(self) -> int | None:
+        return None if self.device.log_client is not None else 0
+
+
+class RealDevice(Device):
+    def __init__(self, http: str, api_host: str, api_port: int, key: str,
+                 defaults: dict, log_path: Path) -> None:
+        super().__init__(None, None, None, log_path)
+        self.x = RemoteScreen(self)
+        self.http = http.rstrip("/")
+        self.api_host, self.api_port, self.key = api_host, api_port, key
+        self.defaults = defaults
+        self.log_client: APIClient | None = None
+        self.services_any: dict = {}  # the actions, from the log connection
+        self.proc = _Running(self)
+        self._restarted = asyncio.Event()
+
+    def _api_client(self) -> APIClient:
+        return APIClient(self.api_host, self.api_port, None, noise_psk=self.key,
+                         client_info="red-smart-knob tests")
+
+    # -- the log connection, which also tells us when the knob restarts
+
+    async def _connect_log(self) -> None:
+        deadline = asyncio.get_running_loop().time() + BOOT_TIMEOUT
+        while True:
+            client = self._api_client()
+            try:
+                await client.connect(on_stop=self._on_log_stop, login=True)
+                break
+            except Exception:
+                if asyncio.get_running_loop().time() > deadline:
+                    raise
+                await asyncio.sleep(1)
+        _, services = await client.list_entities_services()
+        self.services_any = {s.name: s for s in services}
+        self.log_client = client
+        self._restarted.clear()
+        log = self.log_path.open("a")
+
+        def on_log(msg: object) -> None:
+            text = msg.message.decode(errors="replace") if isinstance(msg.message, bytes) else msg.message
+            log.write(re.sub(r"\x1b\[[0-9;]*m", "", text) + "\n")
+            log.flush()
+
+        client.subscribe_logs(on_log, log_level=LogLevel.LOG_LEVEL_DEBUG)
+
+    async def _on_log_stop(self, expected: bool) -> None:
+        self.log_client = None
+        self._restarted.set()
+
+    # -- power
+
+    async def boot(self, connect: bool = True) -> None:
+        """Connect to the knob (it boots by itself), and the fake HA unless `connect` is False."""
+        self._reset_connection()
+        self.boots += 1
+        with self.log_path.open("a") as log:
+            log.write(f"===== boot {self.boots} =====\n")
+        if self.log_client is None:
+            await self._connect_log()
+        if connect:
+            await self.connect_ha()
+
+    async def start(self, connect: bool) -> None:
+        """Start a test: the host build's fresh-boot settings, then a restart."""
+        await self._connect_log()
+        result = self.import_settings(self.defaults)
+        assert result["ok"] and not result["invalid"], result
+        await self.restart()
+        self.boots = 0
+        await self.boot(connect)
+
+    async def restart(self) -> None:
+        """Press Restart and wait for the knob to go and come back (not connected)."""
+        await self.shutdown_ha()
+        if self.log_client is None:
+            await self._connect_log()
+        entities, _ = await self.log_client.list_entities_services()
+        restart = next(e for e in entities if e.object_id == "restart")
+        self.log_client.button_command(restart.key)
+        await asyncio.wait_for(self._restarted.wait(), 20)
+        await self._connect_log()
+
+    async def shutdown_ha(self) -> None:
+        if self.client is not None:
+            try:
+                await self.client.disconnect()
+            except Exception:
+                pass
+            self.client = None
+
+    async def shutdown(self) -> None:
+        await self.shutdown_ha()
+        if self.log_client is not None:
+            try:
+                self.x.release()
+                await self.log_client.disconnect()
+            except Exception:
+                pass
+            self.log_client = None
+
+    async def power_cycle(self) -> None:
+        """The closest a knob on the network gets: a restart. Nothing unsaved is lost."""
+        await self.restart()
+        await self.boot()
+
+    async def wait_for_restart(self, timeout: float = 10) -> None:
+        """Wait for the knob to restart itself, then connect again."""
+        await wait_for(lambda: self._restarted.is_set(), timeout, "the knob to restart")
+        await self.shutdown_ha()
+        self.log_client = None
+        await self._connect_log()
+        await self.boot()
+
+    # -- settings, over HTTP
+
+    async def call_for_response(self, action: str, **data: object) -> object:
+        """The host build's settings hooks, as the knob's /settings.json."""
+        if action == "test_export_settings":
+            return self.export_settings()
+        if action == "test_import_settings":
+            r = requests.post(f"{self.http}/settings.json", data=data["settings"].encode(),
+                              headers={"Content-Type": "application/json"}, timeout=30)
+            r.raise_for_status()
+            return r.json()
+        return await super().call_for_response(action, **data)
+
+    def export_settings(self) -> dict:
+        r = requests.get(f"{self.http}/settings.json", timeout=30)
+        r.raise_for_status()
+        return r.json()
+
+    def import_settings(self, document: dict) -> dict:
+        r = requests.post(f"{self.http}/settings.json", data=json.dumps(document),
+                          headers={"Content-Type": "application/json"}, timeout=30)
+        r.raise_for_status()
+        return r.json()
+
+
+def read_api_key(secrets: Path) -> str:
+    """api_encryption_key from a secrets.yaml, without showing it."""
+    for line in secrets.read_text().splitlines():
+        if line.startswith("api_encryption_key:"):
+            return line.split(":", 1)[1].strip().strip("'\"")
+    raise pytest.UsageError(f"no api_encryption_key in {secrets}")

@@ -62,9 +62,11 @@ the "Screen timeout delay" setting goes down to 2s (`screen_timeout_secs_min`,
 10s on the devices). The screen and idle timeouts themselves are as on the
 devices; set them low in a test that needs them.
 
-`host/controls.yaml` also defines API actions for tests: `test_knob_left` and
-`test_knob_right` (`device.call("test_knob_left")`) run the scripts the rotary
-encoder runs (`knob_turn_left` / `knob_turn_right`). `test_export_settings` and
+Tests can call API actions: `test_knob_left` and `test_knob_right`
+(`device.call("test_knob_left")`) run the scripts the rotary encoder runs
+(`knob_turn_left` / `knob_turn_right`). They come from
+`RedSmartKnob/dev_tools.yaml`, which the devices' dev builds include too.
+`host/controls.yaml` adds `test_export_settings` and
 `test_import_settings` run the settings import/export behind the devices'
 `/settings` page (the host build has no HTTP server); call them with
 `device.call_for_response(...)`, which returns their JSON.

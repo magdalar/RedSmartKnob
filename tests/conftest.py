@@ -53,15 +53,37 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="host firmware built from tests/host/controls.yaml (scripts/test.sh copies it here)",
     )
     parser.addoption(
+        "--device",
+        metavar="ADDRESS",
+        help="run on a knob flashed with a *.dev.yaml config, at this address (HTTP, port 80), "
+             "instead of the host firmware; see tests/README.md",
+    )
+    parser.addoption(
+        "--device-api",
+        metavar="HOST:PORT",
+        help="where the knob's native API answers (default: the --device address, port 6053)",
+    )
+    parser.addoption(
+        "--device-secrets",
+        metavar="SECRETS_YAML",
+        help="the secrets.yaml the knob was built with, for its api_encryption_key",
+    )
+    parser.addoption(
         "--update-golden",
         action="store_true",
         help="write screenshots to tests/golden/ instead of comparing against them",
     )
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Run @pytest.mark.long tests first: started last, they'd hold up the end of a run."""
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Run @pytest.mark.long tests first: started last, they'd hold up the end of a run.
+    With --device, skip the @pytest.mark.host_only tests."""
     items.sort(key=lambda item: item.get_closest_marker("long") is None)
+    if config.getoption("--device"):
+        for item in items:
+            if marker := item.get_closest_marker("host_only"):
+                item.add_marker(pytest.mark.skip(
+                    reason="host only: " + (marker.args[0] if marker.args else "needs the host build")))
 
 
 # --------------------------------------------------------------------------- X
@@ -183,11 +205,14 @@ class Device:
         if connect:
             await self.connect_ha()
 
+    def _api_client(self) -> APIClient:
+        return APIClient("127.0.0.1", self.port, None)
+
     async def connect_ha(self) -> None:
         """Connect the fake HA, as HA does when it starts or the device appears."""
         assert self.client is None, "the fake HA is already connected"
         self._reset_connection()
-        client = self.client = APIClient("127.0.0.1", self.port, None)
+        client = self.client = self._api_client()
         await client.connect(login=True)
         entities, services = await client.list_entities_services()
         self.entities = {e.object_id: e for e in entities}
@@ -506,18 +531,72 @@ def xserver(request: pytest.FixtureRequest) -> Iterator[XServer]:
     x.close()
 
 
+@pytest_asyncio.fixture(loop_scope="session", scope="session")
+async def knob(request: pytest.FixtureRequest, firmware: Path,
+               tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[dict | None]:
+    """With --device: the knob's connection details, and the settings each test
+    starts from (the host build's fresh-boot settings). The knob's own settings
+    are saved to tests/output/knob-settings-before.json, and imported again
+    after the run. None without --device."""
+    address = request.config.getoption("--device")
+    if not address:
+        yield None
+        return
+    from real_device import read_api_key  # imports this module
+
+    secrets = request.config.getoption("--device-secrets")
+    if not secrets:
+        raise pytest.UsageError("--device needs --device-secrets (for the API key)")
+    api = request.config.getoption("--device-api") or f"{address}:6053"
+    api_host, _, api_port = api.rpartition(":")
+    http = address if "://" in address else f"http://{address}"
+
+    # The host build's settings on a fresh boot.
+    x = XServer()
+    tmp = tmp_path_factory.mktemp("defaults")
+    host = Device(firmware, x, tmp / "prefs", tmp / "host.log")
+    try:
+        await host.boot()
+        await host.settle(1)
+        defaults = await host.call_for_response("test_export_settings")
+    finally:
+        await host.shutdown()
+        x.close()
+
+    import requests
+    before = requests.get(f"{http}/settings.json", timeout=30)
+    before.raise_for_status()
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    (OUTPUT_DIR / "knob-settings-before.json").write_text(before.text)
+    try:
+        yield {"http": http, "api_host": api_host, "api_port": int(api_port),
+               "key": read_api_key(Path(secrets)), "defaults": defaults}
+    finally:
+        requests.post(f"{http}/settings.json", data=before.text,
+                      headers={"Content-Type": "application/json"}, timeout=30)
+
+
 @pytest_asyncio.fixture
-async def device(firmware: Path, xserver: XServer, tmp_path: Path,
+async def device(firmware: Path, knob: dict | None, tmp_path: Path,
                  request: pytest.FixtureRequest) -> AsyncIterator[Device]:
     """A booted device; fails the test if the firmware died or logged an error."""
     OUTPUT_DIR.mkdir(exist_ok=True)
     # Test ids can hold "/" (parameters like "library://track/1").
     log_path = OUTPUT_DIR / (re.sub(r"[^\w.\-\[\]=]+", "_", request.node.name) + ".log")
     log_path.unlink(missing_ok=True)
-    dev = Device(firmware, xserver, tmp_path / "prefs", log_path)
+    connect = request.node.get_closest_marker("no_ha") is None
+    if knob is not None:
+        from real_device import RealDevice
+        dev: Device = RealDevice(knob["http"], knob["api_host"], knob["api_port"], knob["key"],
+                                 knob["defaults"], log_path)
+    else:
+        dev = Device(firmware, request.getfixturevalue("xserver"), tmp_path / "prefs", log_path)
     try:
         # @pytest.mark.no_ha boots without the fake HA; the test calls connect_ha().
-        await dev.boot(connect=request.node.get_closest_marker("no_ha") is None)
+        if knob is not None:
+            await dev.start(connect)
+        else:
+            await dev.boot(connect=connect)
         yield dev
         proc = dev.proc
         assert proc.poll() is None, f"firmware exited with {proc.returncode}; see {log_path}"

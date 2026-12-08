@@ -24,5 +24,7 @@ ota:
 
 packages:
   setup: !include device/packages.yaml
+  # Screenshots and HA actions to turn the knob (not in published firmware).
+  dev_tools: !include ../../RedSmartKnob/dev_tools.yaml
  
 # vim: set tabstop=2 shiftwidth=2 expandtab:

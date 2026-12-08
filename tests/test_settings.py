@@ -18,6 +18,7 @@ REBOOT_SETTINGS = [
 ]
 
 
+@pytest.mark.host_only("can't pull a knob's power")
 @pytest.mark.parametrize(("setting", "value"), REBOOT_SETTINGS)
 async def test_setting_survives_power_loss_before_reboot(device: Device, setting: str,
                                                          value: str) -> None:
