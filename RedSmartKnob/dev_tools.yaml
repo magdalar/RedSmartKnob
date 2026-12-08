@@ -6,7 +6,9 @@ esphome:
     # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
     - include/dev/screenshot_web.h
     - include/dev/touch_inject.h
-    - include/dev/test_clients.h
+    - include/dev/main_loop.h
+    - include/dev/test_run.h
+    - include/dev/test_run_web.h
   build_flags:
     - -DLV_USE_SNAPSHOT=1
   on_boot:
@@ -16,68 +18,58 @@ esphome:
     - priority: -100
       then:
         - lambda: screenshot::start_screenshot_web();
-    # A test run that ended without giving the knob back (a crash, say) would
-    # keep HA out for good: if no test client connects within 5 minutes of
-    # boot, end it.
+    # http://<knob>/test: whether a test run holds the knob, and Recover
+    # (include/dev/test_run_web.h). ESP32 only.
     - priority: -100
       then:
-        - delay: 5min
-        - if:
-            condition:
-              lambda: 'return id(test_run_exclusive) && !id(test_client_seen);'
-            then:
-              - logger.log: "No test client since boot: letting other API clients connect again"
-              - globals.set:
-                  id: test_run_exclusive
-                  value: 'false'
+        - lambda: test_run::start_test_run_web();
+    # Whether a test run holds the knob, from before the restart.
+    - priority: 800
+      then:
+        - lambda: test_run::load();
 
-globals:
-  # Set by test_exclusive: only API connections from the tests' address may
-  # stay open. Kept across restarts, since each test restarts the knob.
-  - id: test_run_exclusive
-    type: bool
-    restore_value: true
-    initial_value: 'false'
-  - id: test_run_address
-    type: std::array<char, 48>  # test_clients::Address
-    restore_value: true
-  - id: test_client_seen
-    type: bool
-    initial_value: 'false'
-
-# Drive the knob from HA or a script (Developer tools > Actions, or the tests,
-# e.g. device.call("test_knob_left")). test_knob_left / test_knob_right run the
-# scripts the rotary encoder runs (devices/*/device/rotary_knob.yaml).
-# While a test run holds the knob, close connections from other addresses as
-# soon as they open (include/dev/test_clients.h).
+# While a test run holds the knob, keep Home Assistant out
+# (include/dev/test_run.h).
 interval:
   - interval: 20ms
     then:
-      - lambda: |-
-          if (id(test_run_exclusive))
-            test_clients::drop_others(id(test_run_address));
+      - lambda: test_run::keep_ha_out();
 
+# Test hooks, for the tests (tests/real_device.py) or a person (HA's Developer
+# tools > Actions, while a test run doesn't hold the knob).
 api:
-  on_client_connected:
-    - lambda: |-
-        if (test_clients::is_test_client(client_info.c_str()))
-          id(test_client_seen) = true;
   actions:
-    # Hold the knob for a test run: close and keep out API connections from
-    # any address but the caller's (Home Assistant's), until
-    # test_exclusive(false), or a boot with no test client for 5 minutes.
-    - action: test_exclusive
-      variables:
-        exclusive: bool
+    # A test run holds the knob (include/dev/test_run.h): saves its settings,
+    # and keeps Home Assistant out (only HA) until test_recover, across
+    # restarts. Holding an already held knob keeps the settings saved first.
+    - action: test_hold
+      supports_response: status
       then:
-        - lambda: |-
-            if (exclusive && !test_clients::test_address(id(test_run_address))) {
-              ESP_LOGE("test_clients", "test_exclusive must be called by a test client");
-              return;
-            }
-            id(test_run_exclusive) = exclusive;
-            global_preferences->sync();
-            ESP_LOGI("test_clients", "Test run %s", exclusive ? "holds the knob" : "ended: other clients may connect");
+        - if:
+            condition:
+              lambda: 'return test_run::hold();'
+            then:
+              - api.respond:
+                  success: true
+            else:
+              - api.respond:
+                  success: false
+                  error_message: "Couldn't save the settings"
+    # Put the saved settings back and let HA in again (also at /test).
+    # Responds with the import's result, as /settings.json does.
+    - action: test_recover
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda 'test_run::recover().to_json(root);'
+    # The hold, HA's blocked addresses, and the saved settings.
+    - action: test_state
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda 'test_run::to_json(root);'
+    # Turn the knob one step: the scripts the rotary encoder runs
+    # (devices/*/device/rotary_knob.yaml).
     - action: test_knob_left
       then:
         - script.execute: knob_turn_left

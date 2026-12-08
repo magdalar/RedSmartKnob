@@ -38,7 +38,7 @@ TESTS_DIR = Path(__file__).parent
 GOLDEN_DIR = TESTS_DIR / "golden"
 OUTPUT_DIR = TESTS_DIR / "output"
 SCREEN = (360, 360)
-TEST_CLIENT = "red-smart-knob tests"  # RedSmartKnob/include/dev/test_clients.h
+TEST_CLIENT = "red-smart-knob tests"  # RedSmartKnob/include/dev/test_run.h
 
 
 # A pixel counts as changed when any channel differs by more than this, and a
@@ -207,7 +207,7 @@ class Device:
             await self.connect_ha()
 
     def _api_client(self) -> APIClient:
-        # The name dev builds let in while a test run holds the knob (test_exclusive).
+        # The name dev builds let in while a test run holds the knob (test_hold).
         return APIClient("127.0.0.1", self.port, None, client_info=TEST_CLIENT)
 
     async def connect_ha(self) -> None:
@@ -383,10 +383,10 @@ class Device:
         await self.client.execute_service(self.services[action], data)
 
     async def call_for_response(self, action: str, **data: object) -> object:
-        """Call an API action that responds with JSON, and return the parsed response."""
+        """Call an API action that responds, and return its JSON (None for a status only)."""
         response = await self.client.execute_service(self.services[action], data, return_response=True)
         assert response is not None and response.success, response
-        return json.loads(response.response_data)
+        return json.loads(response.response_data) if response.response_data else None
 
     def press_button(self, object_id: str) -> None:
         self.client.button_command(self.entities[object_id].key)
@@ -537,10 +537,11 @@ def xserver(request: pytest.FixtureRequest) -> Iterator[XServer]:
 async def knob(request: pytest.FixtureRequest, firmware: Path,
                tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[dict | None]:
     """With --device: the knob's connection details, and the settings each test
-    starts from (the host build's fresh-boot settings). For the run, the knob
-    keeps other API clients (Home Assistant) out (test_exclusive). Its own
-    settings are saved to tests/output/knob-settings-before.json, and imported
-    again after the run. None without --device."""
+    starts from (the host build's fresh-boot settings). The run holds the knob
+    (test_hold): it saves its own settings (a copy goes to
+    tests/output/knob-settings-before.json) and keeps Home Assistant out. At
+    the end, test_recover puts the settings back and lets HA in, and the run
+    fails if they didn't all come back. None without --device."""
     address = request.config.getoption("--device")
     if not address:
         yield None
@@ -566,31 +567,31 @@ async def knob(request: pytest.FixtureRequest, firmware: Path,
         await host.shutdown()
         x.close()
 
-    from real_device import hold_knob, http as knob_http
+    from real_device import http as knob_http, knob_action
     key = read_api_key(Path(secrets))
-    await hold_knob(api_host, int(api_port), key, True)
-    before = knob_http("GET", f"{http}/settings.json")
+    api_port = int(api_port)
+    held = await knob_action(api_host, api_port, key, "test_state")
+    if held["holding"]:
+        # A run that died left it held: its saved settings are the knob's own.
+        print("the knob was still held by an earlier run; recovering from it at the end")
+    await knob_action(api_host, api_port, key, "test_hold")
+    saved = (await knob_action(api_host, api_port, key, "test_state"))["saved_settings"]
     OUTPUT_DIR.mkdir(exist_ok=True)
-    (OUTPUT_DIR / "knob-settings-before.json").write_text(before.text)
+    (OUTPUT_DIR / "knob-settings-before.json").write_text(json.dumps(saved, indent=1, ensure_ascii=False))
     try:
-        yield {"http": http, "api_host": api_host, "api_port": int(api_port),
+        yield {"http": http, "api_host": api_host, "api_port": api_port,
                "key": key, "defaults": defaults}
     finally:
         # Put the knob's settings back, and check they are: a run must never
         # leave someone's knob set up differently.
-        saved = before.json()["settings"]
-        for _ in range(3):
-            knob_http("POST", f"{http}/settings.json", data=before.text,
-                      headers={"Content-Type": "application/json"})
-            now = knob_http("GET", f"{http}/settings.json").json()["settings"]
-            if now == saved:
-                break
-        else:
-            differ = {k: (saved.get(k), now.get(k)) for k in set(saved) | set(now)
-                      if saved.get(k) != now.get(k)}
-            pytest.fail(f"the knob's settings weren't all put back (was, is): {differ}; "
+        result = await knob_action(api_host, api_port, key, "test_recover")
+        now = knob_http("GET", f"{http}/settings.json").json()["settings"]
+        if not result["ok"] or now != saved["settings"]:
+            differ = {k: (saved["settings"].get(k), now.get(k))
+                      for k in set(saved["settings"]) | set(now)
+                      if saved["settings"].get(k) != now.get(k)}
+            pytest.fail(f"the knob's settings weren't all put back ({result}; was, is: {differ}); "
                         f"they're in {OUTPUT_DIR / 'knob-settings-before.json'}")
-        await hold_knob(api_host, int(api_port), key, False)
 
 
 @pytest_asyncio.fixture

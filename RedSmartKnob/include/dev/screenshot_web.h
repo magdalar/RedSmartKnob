@@ -21,16 +21,14 @@
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/application.h"
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
 #include "lvgl.h"
+
+#include "main_loop.h"
 
 namespace screenshot {
 
 class ScreenshotHandler : public AsyncWebHandler {
  public:
-  ScreenshotHandler() { this->done_ = xSemaphoreCreateBinary(); }
-
   bool canHandle(AsyncWebServerRequest *request) const override {
     char buf[AsyncWebServerRequest::URL_BUF_SIZE];
     return request->method() == HTTP_GET && request->url_to(buf) == "/screenshot.bmp";
@@ -38,7 +36,7 @@ class ScreenshotHandler : public AsyncWebHandler {
 
   void handleRequest(AsyncWebServerRequest *request) override {
     lv_draw_buf_t *screen = nullptr, *top = nullptr;
-    this->in_main_loop_([&] {
+    dev::in_main_loop(this, [&] {
       // ARGB8888 for both: ESPHome's LVGL can't draw into XRGB8888
       // (LV_DRAW_SW_SUPPORT_XRGB8888 is off).
       screen = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
@@ -111,25 +109,13 @@ class ScreenshotHandler : public AsyncWebHandler {
   }
 
   void free_(lv_draw_buf_t *screen, lv_draw_buf_t *top) {
-    this->in_main_loop_([&] {
+    dev::in_main_loop(this, [&] {
       if (screen != nullptr)
         lv_draw_buf_destroy(screen);
       if (top != nullptr)
         lv_draw_buf_destroy(top);
     });
   }
-
-  // As in settings_web.h: run f in the main loop and wait for it.
-  void in_main_loop_(std::function<void()> &&f) {
-    SemaphoreHandle_t done = this->done_;
-    esphome::App.scheduler.set_timeout(static_cast<const void *>(this), 0, [f = std::move(f), done]() {
-      f();
-      xSemaphoreGive(done);
-    });
-    xSemaphoreTake(done, portMAX_DELAY);
-  }
-
-  SemaphoreHandle_t done_;
 };
 
 inline void start_screenshot_web() {

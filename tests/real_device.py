@@ -11,13 +11,15 @@ What's different on a knob:
 
 - Each test starts from a restart, with the settings the host build has on a
   fresh boot, imported through /settings.json. Settings that only the device
-  has (the backlight, say) are left alone. The knob's own settings are saved
-  before the run and put back after it.
+  has (the backlight, say) are left alone.
 - The log comes from the API (a second connection, besides the fake HA).
 - `power_cycle()` can only restart it: tests that need power pulled, the host
   process, or the test machine's image server are marked `host_only`.
-- Home Assistant must not be connected to the knob during the run: the fake
-  HA here would be fighting it.
+- The run holds the knob (test_hold, RedSmartKnob/include/dev/test_run.h):
+  the knob saves its settings and keeps Home Assistant out, which the fake HA
+  here would be fighting. At the end, test_recover puts the settings back and
+  lets HA in. A run that dies leaves the knob held: the next run, or
+  http://<knob>/test, recovers it.
 """
 
 from __future__ import annotations
@@ -230,17 +232,19 @@ class RealDevice(Device):
                     headers={"Content-Type": "application/json"}).json()
 
 
-async def hold_knob(api_host: str, api_port: int, key: str, exclusive: bool) -> None:
-    """test_exclusive: keep other API clients (Home Assistant) off the knob, or let them back."""
+async def knob_action(api_host: str, api_port: int, key: str, name: str) -> object:
+    """Call one of the knob's dev actions that respond (test_hold, test_recover,
+    test_state) on a connection of its own; returns its JSON, if any."""
     client = APIClient(api_host, api_port, None, noise_psk=key, client_info=TEST_CLIENT)
     await client.connect(login=True)
     try:
         _, services = await client.list_entities_services()
-        action = next((s for s in services if s.name == "test_exclusive"), None)
+        action = next((s for s in services if s.name == name), None)
         if action is None:
-            raise pytest.UsageError("the knob has no test_exclusive action: flash a *.dev.yaml build")
-        await client.execute_service(action, {"exclusive": exclusive})
-        await client.device_info()  # handled by now
+            raise pytest.UsageError(f"the knob has no {name} action: flash a *.dev.yaml build")
+        response = await client.execute_service(action, {}, return_response=True)
+        assert response is not None and response.success, response
+        return json.loads(response.response_data) if response.response_data else None
     finally:
         await client.disconnect()
 

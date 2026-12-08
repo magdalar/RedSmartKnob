@@ -164,9 +164,20 @@ helpers every build uses):
 - `http://<device address>/screenshot.bmp` returns what's on the screen as a
   BMP: the active page with the top layer over it, as LVGL draws them. It
   doesn't show the panel's rotation, colour order or backlight.
-- The HA actions `test_knob_left` and `test_knob_right` turn the knob one step,
-  as the rotary encoder does (also used by the host tests).
-
+- HA actions that work the knob as a hand would (Developer tools > Actions,
+  or the tests):
+  - `test_knob_left` and `test_knob_right` turn the knob one step, as the
+    rotary encoder does.
+  - `test_touch_press` (`x`, `y`), `test_touch_move` (`x`, `y`) and
+    `test_touch_release` touch the screen, in its coordinates (0 to 359), as
+    the touchscreen reports a finger: the `on_touch` / `on_release` actions
+    run and LVGL sees it. A tap is a press and a release at one point; a swipe
+    is a press, a series of moves and a release, a few milliseconds apart.
+- A test run can hold the knob: `test_hold` saves its settings on the knob and
+  keeps Home Assistant out (only HA; other clients can still connect), until
+  `test_recover` puts the settings back and lets HA in again. Both last across
+  restarts. `test_state` reports the hold. If a run dies while holding the
+  knob, `http://<device address>/test` shows it and has a Recover button.
 ```bash
 curl -o screen.bmp http://<device address>/screenshot.bmp
 ```
