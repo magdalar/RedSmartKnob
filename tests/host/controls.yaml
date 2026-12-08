@@ -31,6 +31,15 @@ esphome:
             if (const char *port = getenv("KNOB_API_PORT")) {
               esphome::api::global_api_server->set_port(atoi(port));
             }
+    # Renames for tests/test_settings_transfer.py, as if these settings and
+    # options had once had other names (include/settings_transfer.h).
+    - priority: 900
+      then:
+        - lambda: |-
+            settings_transfer::renamed_settings().push_back({"older_shuffle", "old_shuffle"});
+            settings_transfer::renamed_settings().push_back({"old_shuffle", "playlist_shuffle"});
+            settings_transfer::renamed_options().push_back(
+                {"idle_page_preference", "old_playlists", "playlists"});
 
 host:
 

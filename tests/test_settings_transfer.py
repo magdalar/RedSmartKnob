@@ -77,6 +77,7 @@ async def test_import_restores_settings(device: Device) -> None:
     result = await import_(device, defaults)
     assert result["ok"], result
     assert result["unknown"] == [] and result["invalid"] == []
+    assert result["missing"] == [] and result["renamed"] == []
     assert set(result["changed"]) == file_ids(device, [o for o, _ in SAVED_SETTINGS]
                                               + ["theme_accent_color"])
     await device.settle(1)
@@ -145,3 +146,36 @@ async def test_imported_entity_setting_reboots_and_is_used(device: Device) -> No
     await device.wait_for_state("music_assistant_media_player_entity", "media_player.kitchen")
     call = await device.wait_for_action("homeassistant.update_entity")
     assert call.data["entity_id"] == "media_player.kitchen"
+
+
+async def test_import_lists_settings_the_file_lacks(device: Device) -> None:
+    # A setting added since the file was made keeps its value, and is listed.
+    await device.settle(1)
+    everything = set((await export(device))["settings"])
+    result = await import_(device, settings_file(playlist_shuffle=True))
+    assert result["changed"] == ["playlist_shuffle"]
+    assert set(result["missing"]) == everything - {"playlist_shuffle"}
+
+
+async def test_import_follows_renamed_settings_and_options(device: Device) -> None:
+    # tests/host/controls.yaml adds the renames: older_shuffle -> old_shuffle ->
+    # playlist_shuffle, and the idle page option old_playlists -> playlists.
+    await device.settle(1)
+    result = await import_(device, settings_file(older_shuffle=True,
+                                                 idle_page_preference="old_playlists"))
+    assert result["ok"], result
+    assert sorted(result["changed"]) == ["idle_page_preference", "playlist_shuffle"]
+    assert result["renamed"] == ["older_shuffle -> playlist_shuffle"]
+    assert result["unknown"] == [] and result["invalid"] == []
+    assert "playlist_shuffle" not in result["missing"]
+    await device.wait_for_state("playlist_shuffle", True)
+    await device.wait_for_state("idle_page_preference", "playlists")
+
+
+async def test_import_prefers_the_current_name(device: Device) -> None:
+    # A file with both the old and the current name uses the current one.
+    await device.settle(1)
+    result = await import_(device, settings_file(old_shuffle=False, playlist_shuffle=True))
+    assert result["changed"] == ["playlist_shuffle"]
+    assert result["renamed"] == []
+    await device.wait_for_state("playlist_shuffle", True)

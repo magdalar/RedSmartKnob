@@ -47,7 +47,9 @@ document.getElementById('up').onclick=async()=>{
     const j=await r.json();
     out.textContent=j.ok?('Changed: '+(j.changed.join(', ')||'nothing')+
       (j.unknown.length?'\nNot on this knob: '+j.unknown.join(', '):'')+
-      (j.invalid.length?'\nInvalid values, skipped: '+j.invalid.join(', '):'')):('Not imported: '+j.error);
+      (j.invalid.length?'\nInvalid values, skipped: '+j.invalid.join(', '):'')+
+      (j.renamed.length?'\nRenamed since: '+j.renamed.join(', '):'')+
+      (j.missing.length?'\nNot in the file, left as they were: '+j.missing.join(', '):'')):('Not imported: '+j.error);
   }catch(e){out.textContent='Failed: '+e;}
 };
 </script></body></html>
