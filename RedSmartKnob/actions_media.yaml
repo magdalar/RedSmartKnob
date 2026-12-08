@@ -64,20 +64,25 @@ text:
           }
           if (!x.starts_with("media_player.")) {
             // It's bad, reject it. Don't need to reboot.
-            ESP_LOGW("actions_time", "Rejecting invalid media_player entity; must start with \"media_player.\"; found: %s", x.c_str());
+            ESP_LOGW("actions_time",
+                     "Rejecting invalid media_player entity; must start with "
+                     "\"media_player.\"; found: %s",
+                     x.c_str());
             // ESPHome saves the value it got once this action returns, even a
             // rejected one; set the current value again right after that.
-            auto *setting = id(preference_media_player_entity);
+            auto* setting = id(preference_media_player_entity);
             const std::string current = setting->state;
             setting->publish_state(current);
-            App.scheduler.set_timeout(setting, "revert_rejected", 0, [setting, current]() {
-              setting->make_call().set_value(current).perform();
-            });
+            App.scheduler.set_timeout(
+                setting, "revert_rejected", 0, [setting, current]() {
+                  setting->make_call().set_value(current).perform();
+                });
             return;
           }
           // New value accepted, ask for a reboot.
           id(preference_media_player_entity).publish_state(x);
-          ESP_LOGI("actions_media", "New media_player entity: %s. Will request reboot.", x.c_str());
+          ESP_LOGI("actions_media", "New media_player entity: %s. Will request reboot.",
+                   x.c_str());
           id(slow_trigger_reboot_sequence)->execute();
 
 esphome:
@@ -92,7 +97,8 @@ esphome:
         # Media Player Entity
         - lambda: |-
             // Static as set_entity_id takes the c_str pointer.
-            static const std::string new_entity = id(preference_media_player_entity).state;
+            static const std::string new_entity =
+                id(preference_media_player_entity).state;
             if (!new_entity.empty()) {
               id(set_mediaplayer_entity_id)->execute(new_entity.c_str());
               id(preference_media_player_entity).publish_state(new_entity);
@@ -141,9 +147,10 @@ script:
       duration_secs: float
     then:
       - lambda: |-
-          constexpr int ICON_GAP = 6;  // px between the play/pause icon and the position
-          if (position_secs == id(last_posted_position_secs)
-              && duration_secs == id(last_posted_duration_secs)) {
+          // px between the play/pause icon and the position
+          constexpr int ICON_GAP = 6;
+          if (position_secs == id(last_posted_position_secs) &&
+              duration_secs == id(last_posted_duration_secs)) {
             return;
           }
           if (duration_secs != id(last_posted_duration_secs)) {
@@ -153,7 +160,7 @@ script:
           id(last_posted_duration_secs) = duration_secs;
 
           float progress_percent =
-            duration_secs > 0.0 ? (position_secs / duration_secs * 100.0) : 0.0;
+              duration_secs > 0.0 ? (position_secs / duration_secs * 100.0) : 0.0;
           lv_arc_set_value(id(track_progress_arc_overlay), progress_percent);
 
           // --- FORMAT AND UPDATE THE TEXT LABEL ---
@@ -167,8 +174,8 @@ script:
           int dur_min = ((int)duration_secs % 3600) / 60;
           int dur_sec = (int)duration_secs % 60;
           if (pos_sec % 10 == 0) {
-            ESP_LOGD("actions_media", "Position: %.1f/%.1f (%.1f%%)",
-              position_secs, duration_secs, progress_percent);
+            ESP_LOGD("actions_media", "Position: %.1f/%.1f (%.1f%%)", position_secs,
+                     duration_secs, progress_percent);
           }
 
           // Create a temporary buffer to hold the formatted text.
@@ -177,18 +184,18 @@ script:
             snprintf(buffer, sizeof(buffer), "%02d:%02d:%02d / %02d:%02d:%02d",
                      pos_hours, pos_min, pos_sec, dur_hours, dur_min, dur_sec);
           } else {
-            snprintf(buffer, sizeof(buffer), "%02d:%02d / %02d:%02d",
-                     pos_min, pos_sec, dur_min, dur_sec);
+            snprintf(buffer, sizeof(buffer), "%02d:%02d / %02d:%02d", pos_min, pos_sec,
+                     dur_min, dur_sec);
           }
 
           // Push the formatted string to the LVGL label, and keep each view's
           // play/pause icon just left of it: h:mm:ss is wider than mm:ss.
-          const std::pair<lv_obj_t *, lv_obj_t *> labels[] = {
-            {id(overlay_track_time_label), id(overlay_play_pause_indicator_label)},
-            {id(controls_track_time_label), id(controls_play_pause_indicator_label)},
-            {id(time_track_time_label), id(time_play_pause_indicator_label)},
+          const std::pair<lv_obj_t*, lv_obj_t*> labels[] = {
+              {id(overlay_track_time_label), id(overlay_play_pause_indicator_label)},
+              {id(controls_track_time_label), id(controls_play_pause_indicator_label)},
+              {id(time_track_time_label), id(time_play_pause_indicator_label)},
           };
-          for (const auto &[label, icon] : labels) {
+          for (const auto& [label, icon] : labels) {
             lv_label_set_text(label, buffer);
             lv_obj_update_layout(label);
             lv_obj_align_to(icon, label, LV_ALIGN_OUT_LEFT_MID, -ICON_GAP, 0);
@@ -302,11 +309,13 @@ script:
     mode: restart
     then:
       - delay: !lambda |-
-          int sleep_timer_mins = (id(current_media_type).current_option() == "audiobook")
-            ? id(preference_sleep_timer_audiobook_mins).state
-            : id(preference_sleep_timer_music_mins).state;
-          ESP_LOGI("actions_media", "Sleep timer [re-]starting: %d minutes.", sleep_timer_mins);
-          return (uint32_t) (sleep_timer_mins * (float) ${sleep_timer_minute_ms});
+          int sleep_timer_mins =
+              (id(current_media_type).current_option() == "audiobook")
+                  ? id(preference_sleep_timer_audiobook_mins).state
+                  : id(preference_sleep_timer_music_mins).state;
+          ESP_LOGI("actions_media", "Sleep timer [re-]starting: %d minutes.",
+                   sleep_timer_mins);
+          return (uint32_t)(sleep_timer_mins * (float)${sleep_timer_minute_ms});
       - lambda: |-
           ESP_LOGI("actions_media", "Sleep timer expired. Pausing playback.");
           id(set_media_pause)->execute();
@@ -314,12 +323,14 @@ script:
   - id: handle_media_sleep_timer_maybe_restart
     then:
       - lambda: |-
-          const bool is_media_audiobook = id(current_media_type).current_option() == "audiobook";
-          bool start_sleep_timer = id(is_media_playing)
-            && (
-              (is_media_audiobook && id(preference_sleep_timer_audiobook_mins).state > 0)
-              || (!is_media_audiobook && id(preference_sleep_timer_music_mins).state > 0)
-            );
+          const bool is_media_audiobook =
+              id(current_media_type).current_option() == "audiobook";
+          bool start_sleep_timer =
+              id(is_media_playing) &&
+              ((is_media_audiobook &&
+                id(preference_sleep_timer_audiobook_mins).state > 0) ||
+               (!is_media_audiobook &&
+                id(preference_sleep_timer_music_mins).state > 0));
           if (start_sleep_timer) {
             id(media_sleep_timer)->execute();
           } else if (id(media_sleep_timer).is_running()) {
@@ -353,9 +364,9 @@ script:
             } else {
               component = content_id.substr(start_pos, end_pos - start_pos);
             }
-            if (component == "track" || component == "radio"
-                || component == "album" || component == "artist"
-                || component == "playlist" || component == "collection") {
+            if (component == "track" || component == "radio" || component == "album" ||
+                component == "artist" || component == "playlist" ||
+                component == "collection") {
               new_media_type = "music";
             } else if (component == "audiobook") {
               new_media_type = "audiobook";
@@ -366,8 +377,9 @@ script:
             }
           }
           if (new_media_type != prev_media_type) {
-            id(current_media_type).make_call().with_option(
-                new_media_type.data(), new_media_type.size()).perform();
+            id(current_media_type).make_call()
+                .with_option(new_media_type.data(), new_media_type.size())
+                .perform();
 
             // For non-sendspin, clear stale media labels. Home Assistant
             // should re-populate them, as they will have changed, and should
@@ -375,8 +387,8 @@ script:
             // sendspin, they are reliably sent, and not in lock-step with the
             // HA media_content_id, so skip it.
             constexpr std::string_view enable_str = "${enable_sendspin}";
-            if constexpr (enable_str == "false" || enable_str == "False"
-                          || enable_str == "0") {
+            if constexpr (enable_str == "false" || enable_str == "False" ||
+                          enable_str == "0") {
               id(handle_reset_media_metadata)->execute();
             }
 

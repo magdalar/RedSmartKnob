@@ -1,10 +1,13 @@
-"""Display settings and content: screen rotation, the time page's weather and
-indoor temperature, and the date and time formats."""
+"""Display settings and content.
+
+Screen rotation, the time page's weather and indoor temperature, and the date
+and time formats.
+"""
 
 from __future__ import annotations
 
-import math
 from datetime import datetime
+import math
 
 import pytest
 
@@ -24,11 +27,13 @@ CLOCK_BOX = (30, 64, 330, 128)
 
 
 def rotated(point: tuple[int, int], degrees: int) -> tuple[int, int]:
-    """Where `point` ends up on screen with the UI rotated clockwise by `degrees`."""
+    """Where `point` ends up on screen with the UI rotated by `degrees` (cw)."""
     a = math.radians(degrees)
     dx, dy = point[0] - CENTER[0], point[1] - CENTER[1]
-    return (round(CENTER[0] + dx * math.cos(a) - dy * math.sin(a)),
-            round(CENTER[1] + dx * math.sin(a) + dy * math.cos(a)))
+    return (
+        round(CENTER[0] + dx * math.cos(a) - dy * math.sin(a)),
+        round(CENTER[1] + dx * math.sin(a) + dy * math.cos(a)),
+    )
 
 
 async def set_text(device: Device, object_id: str, value: str) -> None:
@@ -68,22 +73,29 @@ async def test_rotation_survives_restart(device: Device) -> None:
     await device.wait_for_action("music_assistant.play_media")
 
 
-@pytest.mark.parametrize(("unit", "outdoor", "indoor"), [
-    ("°C", 21.5, "19.25"),
-    ("°F", 70.7, "66.6"),
-])
-async def test_weather_and_indoor_temperature(device: Device, check_screen, unit: str,
-                                              outdoor: float, indoor: str) -> None:
+@pytest.mark.parametrize(
+    ("unit", "outdoor", "indoor"),
+    [
+        ("°C", 21.5, "19.25"),
+        ("°F", 70.7, "66.6"),
+    ],
+)
+async def test_weather_and_indoor_temperature(
+    device: Device, check_screen, unit: str, outdoor: float, indoor: str
+) -> None:
     await device.settle(1)
-    device.set_ha_state(WEATHER, "sunny", temperature=outdoor, temperature_unit=unit)
+    device.set_ha_state(
+        WEATHER, "sunny", temperature=outdoor, temperature_unit=unit
+    )
     device.set_ha_state(INDOOR, indoor)
     await device.settle(1)
     check_screen(f"temperatures_{unit[-1]}", masks=(DATE_BOX, CLOCK_BOX))
 
 
-async def shows_like_literal(device: Device, setting: str, fmt: str,
-                             box: tuple[int, int, int, int]) -> bool:
-    """Whether `fmt` draws the same as the text Python's strftime makes of it now.
+async def shows_like_literal(
+    device: Device, setting: str, fmt: str, box: tuple[int, int, int, int]
+) -> bool:
+    """Whether `fmt` draws the same as Python's strftime of it now.
 
     The knob's clock comes from the fake HA (aioesphomeapi answers with this
     machine's time and zone), so the two agree unless the minute turns over in
@@ -103,14 +115,17 @@ async def shows_like_literal(device: Device, setting: str, fmt: str,
     raise AssertionError(f"{fmt!r} kept changing")
 
 
-@pytest.mark.parametrize(("setting", "fmt", "box"), [
-    ("date_format", "%Y-%m-%d", DATE_BOX),
-    ("date_format", "%A %d %B", DATE_BOX),
-    ("time_format", "%H:%M", CLOCK_BOX),
-    ("time_format", "%I:%M %p", CLOCK_BOX),
-])
-async def test_date_and_time_formats(device: Device, setting: str, fmt: str,
-                                     box: tuple[int, int, int, int]) -> None:
+@pytest.mark.parametrize(
+    ("setting", "fmt", "box"),
+    [
+        ("date_format", "%Y-%m-%d", DATE_BOX),
+        ("date_format", "%A %d %B", DATE_BOX),
+        ("time_format", "%H:%M", CLOCK_BOX),
+        ("time_format", "%I:%M %p", CLOCK_BOX),
+    ],
+)
+async def test_date_and_time_formats(
+    device: Device, setting: str, fmt: str, box: tuple[int, int, int, int]
+) -> None:
     await device.settle(1)
     assert await shows_like_literal(device, setting, fmt, box)
-

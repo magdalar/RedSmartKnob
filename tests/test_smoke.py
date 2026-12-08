@@ -1,4 +1,7 @@
-"""Smoke test: the firmware boots on the host platform, talks to HA, draws, and restarts."""
+"""Smoke test.
+
+The firmware boots on the host platform, talks to HA, draws, and restarts.
+"""
 
 from __future__ import annotations
 

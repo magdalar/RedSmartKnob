@@ -46,13 +46,19 @@ script:
           id: status_icon_battery
           text: !lambda |-
             int pct = id(batt_percent);
-            if (pct == 100) return "${icon_battery_charging}";
-            else if (pct > 50) return "${icon_battery}";
-            else if (pct > 20) return "${icon_battery_50}";
-            else return "${icon_battery_20}";
+            if (pct == 100)
+              return "${icon_battery_charging}";
+            else if (pct > 50)
+              return "${icon_battery}";
+            else if (pct > 20)
+              return "${icon_battery_50}";
+            else
+              return "${icon_battery_20}";
           text_color: !lambda |-
             int pct = id(batt_percent);
-            if (pct < 20) return lv_color_hex(0xFF0000);
-            else return lv_color_hex(id(palette_font2));
+            if (pct < 20)
+              return lv_color_hex(0xFF0000);
+            else
+              return lv_color_hex(id(palette_font2));
 
 # vim: set tabstop=2 shiftwidth=2 expandtab:

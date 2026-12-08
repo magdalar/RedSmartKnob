@@ -13,11 +13,13 @@ egress proxy doesn't get in the way of 127.0.0.1.
 from __future__ import annotations
 
 import hashlib
+from http.server import BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer
 import io
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from PIL import Image, ImageDraw
+from PIL import Image
+from PIL import ImageDraw
 
 NAMED_COLOURS = {
     "red": (220, 30, 30),
@@ -28,12 +30,17 @@ NAMED_COLOURS = {
 
 
 def colour_for(name: str) -> tuple[int, int, int]:
-    """The art's main colour: a named one, `rrggbb` hex, or one derived from the name."""
+    """The art's main colour.
+
+    A named one, `rrggbb` hex, or one derived from the name.
+    """
     if name in NAMED_COLOURS:
         return NAMED_COLOURS[name]
     if len(name) == 6:
         try:
-            return tuple(int(name[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+            return tuple(  # type: ignore[return-value]
+                int(name[i : i + 2], 16) for i in (0, 2, 4)
+            )
         except ValueError:
             pass
     digest = hashlib.sha256(name.encode()).digest()
@@ -45,25 +52,31 @@ def make_art(name: str, size: int = 300) -> bytes:
     colour = colour_for(name)
     image = Image.new("RGB", (size, size), colour)
     light = tuple(min(255, c + 100) for c in colour)
-    ImageDraw.Draw(image).rectangle((size // 3, size // 3, 2 * size // 3, 2 * size // 3), light)
+    ImageDraw.Draw(image).rectangle(
+        (size // 3, size // 3, 2 * size // 3, 2 * size // 3), light
+    )
     out = io.BytesIO()
     image.save(out, "JPEG", quality=90)
     return out.getvalue()
 
 
 class ImageServer:
+    """Serves generated album art on 127.0.0.1, recording each request."""
+
     def __init__(self) -> None:
         self.requests: list[str] = []
         server = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802 (http.server's name)
+            """Answers each GET with the art its path names."""
+
+            def do_GET(self) -> None:  # pylint: disable=invalid-name
                 server.requests.append(self.path)
                 path = self.path.split("?", 1)[0]
                 if not (path.startswith("/art/") and path.endswith(".jpg")):
                     self.send_error(404)
                     return
-                body = make_art(path[len("/art/"):-len(".jpg")])
+                body = make_art(path[len("/art/") : -len(".jpg")])
                 self.send_response(200)
                 self.send_header("Content-Type", "image/jpeg")
                 self.send_header("Content-Length", str(len(body)))
@@ -75,7 +88,9 @@ class ImageServer:
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port = self.httpd.server_address[1]
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread = threading.Thread(
+            target=self.httpd.serve_forever, daemon=True
+        )
         self.thread.start()
 
     def url(self, name: str) -> str:

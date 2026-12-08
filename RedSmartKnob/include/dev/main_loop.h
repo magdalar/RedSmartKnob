@@ -8,7 +8,6 @@
 #include <functional>
 
 #include "esphome/core/application.h"
-
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -16,7 +15,7 @@ namespace dev {
 
 // Run f in the main loop and wait until it has run (f may capture locals by
 // reference). One call at a time per `key` (the HTTP server has one task).
-inline void in_main_loop(const void *key, std::function<void()> &&f) {
+inline void in_main_loop(const void* key, std::function<void()>&& f) {
   static SemaphoreHandle_t done = xSemaphoreCreateBinary();
   esphome::App.scheduler.set_timeout(key, 0, [f = std::move(f)]() {
     f();

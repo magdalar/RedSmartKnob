@@ -6,13 +6,18 @@ import math
 
 import pytest
 
-from conftest import Device, wait_for
-from fake_ha import DEFAULT_FAN, DEFAULT_LIGHT, FakeFan, FakeLight
+from conftest import Device
+from conftest import wait_for
+from fake_ha import DEFAULT_FAN
+from fake_ha import DEFAULT_LIGHT
+from fake_ha import FakeFan
+from fake_ha import FakeLight
 
 pytestmark = pytest.mark.asyncio
 
 CENTER = (180, 180)
-ARC_RADIUS = 146  # centre line of the arcs as drawn (15px thick, inside their padding)
+# centre line of the arcs as drawn (15px thick, inside their padding)
+ARC_RADIUS = 146
 
 
 # The toggle buttons' centres, and a point on each inside the button but
@@ -22,23 +27,30 @@ ARC_COLOURS = {"light": (0xFF, 0xA5, 0x00), "fan": (0x00, 0xBF, 0xFF)}
 
 
 def arc_point(side: str, value: float) -> tuple[int, int]:
-    """Where `value` (0-100) sits on an arc. LVGL angles: 0 = 3 o'clock, clockwise.
+    """Where `value` (0-100) sits on an arc.
+
+    LVGL angles: 0 = 3 o'clock, clockwise.
 
     The light arc runs up the left side, 0 at 135deg to 100 at 225deg; the fan
     arc, reversed, up the right side, 0 at 45deg to 100 at 315deg.
     """
-    degrees = 135 + 90 * value / 100 if side == "light" else 45 - 90 * value / 100
+    degrees = (
+        135 + 90 * value / 100 if side == "light" else 45 - 90 * value / 100
+    )
     angle = math.radians(degrees)
-    return (round(CENTER[0] + ARC_RADIUS * math.cos(angle)),
-            round(CENTER[1] + ARC_RADIUS * math.sin(angle)))
+    return (
+        round(CENTER[0] + ARC_RADIUS * math.cos(angle)),
+        round(CENTER[1] + ARC_RADIUS * math.sin(angle)),
+    )
 
 
 def fan_arc_point(value: float) -> tuple[int, int]:
     return arc_point("fan", value)
 
 
-async def drag_arc(device: Device, side: str, start: float, end: float,
-                   steps: int = 40) -> None:
+async def drag_arc(
+    device: Device, side: str, start: float, end: float, steps: int = 40
+) -> None:
     """Press an arc's knob at `start` and drag it along the arc to `end`."""
     await device.press(*arc_point(side, start))
     await device.caught_up()
@@ -48,17 +60,26 @@ async def drag_arc(device: Device, side: str, start: float, end: float,
     await device.release()
 
 
-async def drag_fan_arc(device: Device, start: float, end: float, steps: int = 40) -> None:
+async def drag_fan_arc(
+    device: Device, start: float, end: float, steps: int = 40
+) -> None:
     await drag_arc(device, "fan", start, end, steps)
 
 
-def close_to(pixel: tuple[int, int, int], colour: tuple[int, int, int], tolerance: int = 24) -> bool:
+def close_to(
+    pixel: tuple[int, int, int],
+    colour: tuple[int, int, int],
+    tolerance: int = 24,
+) -> bool:
     return all(abs(p - c) <= tolerance for p, c in zip(pixel, colour))
 
 
 def arc_lit(device: Device, side: str, value: float) -> bool:
-    """Whether the arc's indicator reaches past `value` (keep clear of the knob)."""
-    return close_to(device.x.screenshot().getpixel(arc_point(side, value)), ARC_COLOURS[side])
+    """Whether the arc's indicator reaches past `value` (clear of the knob)."""
+    return close_to(
+        device.x.screenshot().getpixel(arc_point(side, value)),
+        ARC_COLOURS[side],
+    )
 
 
 def button_colour(device: Device, side: str) -> tuple[int, int, int]:
@@ -66,15 +87,25 @@ def button_colour(device: Device, side: str) -> tuple[int, int, int]:
     return device.x.screenshot().getpixel((x, y + 35))
 
 
-def icon_has_colour(device: Device, side: str, colour: tuple[int, int, int]) -> bool:
+def icon_has_colour(
+    device: Device, side: str, colour: tuple[int, int, int]
+) -> bool:
     x, y = BUTTONS[side]
     screen = device.x.screenshot()
-    return sum(close_to(screen.getpixel((i, j)), colour, 30)
-               for i in range(x - 30, x + 30) for j in range(y - 30, y + 30)) > 40
+    return (
+        sum(
+            close_to(screen.getpixel((i, j)), colour, 30)
+            for i in range(x - 30, x + 30)
+            for j in range(y - 30, y + 30)
+        )
+        > 40
+    )
 
 
 async def open_light_fan_page(device: Device) -> None:
-    device.client.switch_command(device.entities["light_fan_page__enabled"].key, True)
+    device.client.switch_command(
+        device.entities["light_fan_page__enabled"].key, True
+    )
     await device.wait_for_state("light_fan_page__enabled", True)
     await device.settle(0.5)
     for page in ("media", "playlists", "light_fan"):
@@ -85,16 +116,22 @@ async def open_light_fan_page(device: Device) -> None:
 
 # Drags land a couple of percent from the target, so targets keep clear of the
 # points where the nearest speed changes.
-@pytest.mark.parametrize(("speed_count", "drag_to", "sent", "speed"), [
-    (3, 40, 33, 1),    # nearest speed is low
-    (3, 60, 66, 2),    # medium: 66, not 67, which HA would round up to high
-    (3, 12, None, 0),  # nearest is off
-    (10, 41, 40, 4),
-    (10, 71, 70, 7),
-])
-async def test_fan_arc_snaps_to_fan_speeds(device: Device, speed_count: int, drag_to: int,
-                                           sent: int | None, speed: int) -> None:
-    fan = device.add_ha_entity(FakeFan(DEFAULT_FAN, on=True, speed_count=speed_count))
+@pytest.mark.parametrize(
+    ("speed_count", "drag_to", "sent", "speed"),
+    [
+        (3, 40, 33, 1),  # nearest speed is low
+        (3, 60, 66, 2),  # medium: 66, not 67, which HA would round up to high
+        (3, 12, None, 0),  # nearest is off
+        (10, 41, 40, 4),
+        (10, 71, 70, 7),
+    ],
+)
+async def test_fan_arc_snaps_to_fan_speeds(
+    device: Device, speed_count: int, drag_to: int, sent: int | None, speed: int
+) -> None:
+    fan = device.add_ha_entity(
+        FakeFan(DEFAULT_FAN, on=True, speed_count=speed_count)
+    )
     await open_light_fan_page(device)
     await drag_fan_arc(device, 100, drag_to)
     if sent is None:
@@ -115,13 +152,18 @@ async def test_fan_arc_without_speed_steps(device: Device) -> None:
     assert 55 <= int(call.data["percentage"]) <= 65
 
 
-async def page_with(device: Device, light: FakeLight | None = None,
-                    fan: FakeFan | None = None) -> dict[str, tuple[int, int, int]]:
-    """Open the page with these entities in HA; returns each button's colour while off.
+async def page_with(
+    device: Device, light: FakeLight | None = None, fan: FakeFan | None = None
+) -> dict[str, tuple[int, int, int]]:
+    """Open the page with these entities in HA.
 
     The idle timeout goes to its longest first: these tests take screenshots
     as they go, which on a real knob take a second or so each, and the page
-    mustn't time out back to the idle page meanwhile."""
+    mustn't time out back to the idle page meanwhile.
+
+    Returns:
+        Each button's colour while off.
+    """
     device.client.number_command(device.entities["idle_timeout_delay"].key, 120)
     await device.wait_for_state("idle_timeout_delay", 120.0)
     for entity in (light, fan):
@@ -133,7 +175,9 @@ async def page_with(device: Device, light: FakeLight | None = None,
 
 @pytest.mark.parametrize("side", ["light", "fan"])
 async def test_toggle_button(device: Device, side: str) -> None:
-    entity = FakeLight(DEFAULT_LIGHT) if side == "light" else FakeFan(DEFAULT_FAN)
+    entity = (
+        FakeLight(DEFAULT_LIGHT) if side == "light" else FakeFan(DEFAULT_FAN)
+    )
     off = await page_with(device, **{side: entity})
     await device.tap(*BUTTONS[side])
     call = await device.wait_for_action(f"{side}.toggle")
@@ -151,7 +195,9 @@ async def test_toggle_button(device: Device, side: str) -> None:
 
 
 @pytest.mark.parametrize("side", ["light", "fan"])
-async def test_toggle_button_reverts_if_ha_ignores_it(device: Device, side: str) -> None:
+async def test_toggle_button_reverts_if_ha_ignores_it(
+    device: Device, side: str
+) -> None:
     # The button flips at once on a tap. If HA leaves the entity as it is (it's
     # unavailable, say), it goes back to HA's state after a few seconds.
     entity_id = DEFAULT_LIGHT if side == "light" else DEFAULT_FAN
@@ -180,8 +226,12 @@ async def test_light_arc_sets_brightness(device: Device) -> None:
 
 
 async def shows(device: Device, check, what: str) -> None:
-    """Wait for the screen to show it: a state from HA takes a moment to arrive
-    and draw, longer on a real knob than on the host."""
+    """Wait for the screen to show it.
+
+    A state from HA takes a moment to arrive and draw, longer on a real knob
+    than on the host.
+    """
+    del device  # Unused.
     await wait_for(check, 5, what)
 
 
@@ -191,22 +241,42 @@ async def test_light_follows_external_changes(device: Device) -> None:
 
     light.on, light.brightness = True, 64  # 25%
     device.publish(light)
-    await shows(device, lambda: button_colour(device, "light") != off["light"], "the light button on")
-    await shows(device, lambda: arc_lit(device, "light", 10) and not arc_lit(device, "light", 50),
-                "the light arc at 25%")
+    await shows(
+        device,
+        lambda: button_colour(device, "light") != off["light"],
+        "the light button on",
+    )
+    await shows(
+        device,
+        lambda: arc_lit(device, "light", 10)
+        and not arc_lit(device, "light", 50),
+        "the light arc at 25%",
+    )
 
     light.brightness = 204  # 80%
     device.publish(light)
-    await shows(device, lambda: arc_lit(device, "light", 60) and not arc_lit(device, "light", 95),
-                "the light arc at 80%")
+    await shows(
+        device,
+        lambda: arc_lit(device, "light", 60)
+        and not arc_lit(device, "light", 95),
+        "the light arc at 80%",
+    )
 
     light.rgb_color = (255, 0, 0)
     device.publish(light)
-    await shows(device, lambda: icon_has_colour(device, "light", (255, 0, 0)), "a red light icon")
+    await shows(
+        device,
+        lambda: icon_has_colour(device, "light", (255, 0, 0)),
+        "a red light icon",
+    )
 
     light.on = False
     device.publish(light)
-    await shows(device, lambda: button_colour(device, "light") == off["light"], "the light button off")
+    await shows(
+        device,
+        lambda: button_colour(device, "light") == off["light"],
+        "the light button off",
+    )
 
 
 async def test_fan_follows_external_changes(device: Device) -> None:
@@ -216,15 +286,28 @@ async def test_fan_follows_external_changes(device: Device) -> None:
 
     fan.on, fan.speed = True, 1  # 33%
     device.publish(fan)
-    await shows(device, lambda: button_colour(device, "fan") != off["fan"], "the fan button on")
-    await shows(device, lambda: arc_lit(device, "fan", 15) and not arc_lit(device, "fan", 60),
-                "the fan arc at 33%")
+    await shows(
+        device,
+        lambda: button_colour(device, "fan") != off["fan"],
+        "the fan button on",
+    )
+    await shows(
+        device,
+        lambda: arc_lit(device, "fan", 15) and not arc_lit(device, "fan", 60),
+        "the fan arc at 33%",
+    )
 
     fan.speed = 3  # 100%
     device.publish(fan)
-    await shows(device, lambda: arc_lit(device, "fan", 80), "the fan arc at 100%")
+    await shows(
+        device, lambda: arc_lit(device, "fan", 80), "the fan arc at 100%"
+    )
 
     fan.on = False
     device.publish(fan)
-    await shows(device, lambda: button_colour(device, "fan") == off["fan"] and not arc_lit(device, "fan", 20),
-                "the fan off")
+    await shows(
+        device,
+        lambda: button_colour(device, "fan") == off["fan"]
+        and not arc_lit(device, "fan", 20),
+        "the fan off",
+    )

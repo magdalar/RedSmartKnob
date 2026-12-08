@@ -90,10 +90,8 @@ button:
             data: !lambda |-
               auto t = id(time_comp).now();
               char buf[128];
-              snprintf(buf, sizeof(buf),
-                "Written at %04d-%02d-%02d %02d:%02d:%02d\n",
-                t.year, t.month, t.day_of_month,
-                t.hour, t.minute, t.second);
+              snprintf(buf, sizeof(buf), "Written at %04d-%02d-%02d %02d:%02d:%02d\n",
+                       t.year, t.month, t.day_of_month, t.hour, t.minute, t.second);
               std::string s(buf);
               return std::vector<uint8_t>(s.begin(), s.end());
 
@@ -144,12 +142,11 @@ button:
         - lambda: |-
             auto files = id(sd_card)->list_directory_file_info("/", 2);
             ESP_LOGI("sd_card", "Files found: %d", files.size());
-            for (const auto &f : files) {
+            for (const auto& f : files) {
               std::string p = f.path;
-              if (p.size() > 1 && p[0] == '/' && p[1] == '/')
-                p = p.substr(1);
-              ESP_LOGI("sd_card", "  %s (%s, %d bytes)",
-                p.c_str(), f.is_directory ? "DIR" : "FILE", f.size);
+              if (p.size() > 1 && p[0] == '/' && p[1] == '/') p = p.substr(1);
+              ESP_LOGI("sd_card", "  %s (%s, %d bytes)", p.c_str(),
+                       f.is_directory ? "DIR" : "FILE", f.size);
             }
 
   - platform: template

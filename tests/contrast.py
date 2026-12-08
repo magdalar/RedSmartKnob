@@ -33,8 +33,9 @@ def contrast_ratio(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
 
-def text_colours(image: Image.Image, box: tuple[int, int, int, int],
-                 extreme: float = 0.01) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+def text_colours(
+    image: Image.Image, box: tuple[int, int, int, int], extreme: float = 0.01
+) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
     """(text, background) colours estimated from the pixels in `box`."""
     pixels = list(image.convert("RGB").crop(box).get_flattened_data())
     if not pixels:
@@ -68,5 +69,7 @@ def slider_contrast(image: Image.Image) -> tuple[float, float]:
     """
     image = image.convert("RGB")
     filled = image.getpixel(SLIDER_FILLED)
-    return (contrast_ratio(filled, image.getpixel(SLIDER_PAGE)),
-            contrast_ratio(filled, image.getpixel(SLIDER_TRACK)))
+    return (
+        contrast_ratio(filled, image.getpixel(SLIDER_PAGE)),
+        contrast_ratio(filled, image.getpixel(SLIDER_TRACK)),
+    )

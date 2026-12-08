@@ -11,7 +11,6 @@
 #ifdef USE_ESP32
 
 #include "esphome/components/web_server_base/web_server_base.h"
-
 #include "main_loop.h"
 #include "test_run.h"
 
@@ -40,7 +39,7 @@ load();
 
 class TestRunHandler : public AsyncWebHandler {
  public:
-  bool canHandle(AsyncWebServerRequest *request) const override {
+  bool canHandle(AsyncWebServerRequest* request) const override {
     char buf[AsyncWebServerRequest::URL_BUF_SIZE];
     auto url = request->url_to(buf);
     if (request->method() == HTTP_GET)
@@ -48,7 +47,7 @@ class TestRunHandler : public AsyncWebHandler {
     return request->method() == HTTP_POST && url == "/test/recover";
   }
 
-  void handleRequest(AsyncWebServerRequest *request) override {
+  void handleRequest(AsyncWebServerRequest* request) override {
     char buf[AsyncWebServerRequest::URL_BUF_SIZE];
     auto url = request->url_to(buf);
     if (url == "/test") {
@@ -59,10 +58,12 @@ class TestRunHandler : public AsyncWebHandler {
     dev::in_main_loop(this, [&] {
       if (url == "/test/recover") {
         auto result = recover();
-        auto out = esphome::json::build_json([&](JsonObject root) { result.to_json(root); });
+        auto out = esphome::json::build_json(
+            [&](JsonObject root) { result.to_json(root); });
         json.assign(out.c_str(), out.size());
       } else {
-        auto out = esphome::json::build_json([](JsonObject root) { to_json(root); });
+        auto out =
+            esphome::json::build_json([](JsonObject root) { to_json(root); });
         json.assign(out.c_str(), out.size());
       }
     });
@@ -73,8 +74,9 @@ class TestRunHandler : public AsyncWebHandler {
 };
 
 inline void start_test_run_web() {
-  auto *base = esphome::web_server_base::global_web_server_base;
-  base->add_handler(new TestRunHandler());  // NOLINT(cppcoreguidelines-owning-memory)
+  auto* base = esphome::web_server_base::global_web_server_base;
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+  base->add_handler(new TestRunHandler());
   base->init();
 }
 

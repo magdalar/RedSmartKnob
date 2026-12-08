@@ -18,7 +18,7 @@ sensor:
             id: outdoor_temp_label
             text: !lambda |-
               static char b[32];
-              const char *unit = id(temperature_unit).state.c_str();
+              const char* unit = id(temperature_unit).state.c_str();
               if (unit[0] == '\0') {
                 unit = "\u00B0C";
               }
@@ -35,7 +35,7 @@ sensor:
             id: indoor_temp_label
             text: !lambda |-
               static char b[32];
-              const char *unit = id(temperature_unit).state.c_str();
+              const char* unit = id(temperature_unit).state.c_str();
               if (unit[0] == '\0') {
                 unit = "\u00B0C";
               }
@@ -86,20 +86,25 @@ text:
           }
           if (!x.starts_with("weather.")) {
             // It's bad, reject it. Don't need to reboot.
-            ESP_LOGW("actions_time", "Rejecting invalid weather entity; must start with \"weather.\"; found: %s", x.c_str());
+            ESP_LOGW("actions_time",
+                     "Rejecting invalid weather entity; must start with \"weather.\"; "
+                     "found: %s",
+                     x.c_str());
             // ESPHome saves the value it got once this action returns, even a
             // rejected one; set the current value again right after that.
-            auto *setting = id(preference_weather_entity);
+            auto* setting = id(preference_weather_entity);
             const std::string current = setting->state;
             setting->publish_state(current);
-            App.scheduler.set_timeout(setting, "revert_rejected", 0, [setting, current]() {
-              setting->make_call().set_value(current).perform();
-            });
+            App.scheduler.set_timeout(
+                setting, "revert_rejected", 0, [setting, current]() {
+                  setting->make_call().set_value(current).perform();
+                });
             return;
           }
           // New value accepted, ask for a reboot.
           id(preference_weather_entity).publish_state(x);
-          ESP_LOGI("actions_time", "New weather entity: %s. Will request reboot.", x.c_str());
+          ESP_LOGI("actions_time", "New weather entity: %s. Will request reboot.",
+                   x.c_str());
           id(slow_trigger_reboot_sequence)->execute();
 
   - platform: template
@@ -119,20 +124,26 @@ text:
           }
           if (!x.starts_with("sensor.")) {
             // It's bad, reject it. Don't need to reboot.
-            ESP_LOGW("actions_time", "Rejecting invalid indoor temperature entity; must start with \"sensor.\"; found: %s", x.c_str());
+            ESP_LOGW("actions_time",
+                     "Rejecting invalid indoor temperature entity; must start with "
+                     "\"sensor.\"; found: %s",
+                     x.c_str());
             // ESPHome saves the value it got once this action returns, even a
             // rejected one; set the current value again right after that.
-            auto *setting = id(preference_indoor_temp_entity);
+            auto* setting = id(preference_indoor_temp_entity);
             const std::string current = setting->state;
             setting->publish_state(current);
-            App.scheduler.set_timeout(setting, "revert_rejected", 0, [setting, current]() {
-              setting->make_call().set_value(current).perform();
-            });
+            App.scheduler.set_timeout(
+                setting, "revert_rejected", 0, [setting, current]() {
+                  setting->make_call().set_value(current).perform();
+                });
             return;
           }
           // New value accepted, ask for a reboot.
           id(preference_indoor_temp_entity).publish_state(x);
-          ESP_LOGI("actions_time", "New indoor temperature entity: %s. Will request reboot.", x.c_str());
+          ESP_LOGI("actions_time",
+                   "New indoor temperature entity: %s. Will request reboot.",
+                   x.c_str());
           id(slow_trigger_reboot_sequence)->execute();
 
 esphome:
@@ -156,7 +167,8 @@ esphome:
             // Static as set_entity_id takes the c_str pointer.
             static const std::string new_entity = id(preference_indoor_temp_entity).state;
             if (!new_entity.empty()) {
-              ESP_LOGI("actions_time", "Updating indoor temperature entity: %s", new_entity.c_str());
+              ESP_LOGI("actions_time", "Updating indoor temperature entity: %s",
+                       new_entity.c_str());
               id(indoor_temperature)->set_entity_id(new_entity.c_str());
               id(preference_indoor_temp_entity).publish_state(new_entity);
             }
