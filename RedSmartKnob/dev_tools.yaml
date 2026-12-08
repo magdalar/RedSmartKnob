@@ -79,6 +79,12 @@ api:
         limit: int
         response_template: string
       then:
+        # So a log shows which action the knob called, before any answer.
+        - logger.log:
+            tag: test_hooks
+            level: INFO
+            format: "Calling HA action %s for %s (limit %d), response template: %s"
+            args: [ha_action.c_str(), entity_id.c_str(), limit, response_template.c_str()]
         - homeassistant.action:
             action: !lambda 'return ha_action;'
             data:

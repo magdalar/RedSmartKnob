@@ -189,7 +189,11 @@ async def action_response(device: Device, action: str, limit: int = 30,
         m = re.search(r"Action (response|failed): (.*)", device.log()[before:])
         return m and m.group(0)
 
-    return await wait_for(logged, 10, f"the response to {action}")
+    line = await wait_for(logged, 10, f"the response to {action}")
+    log = device.log()[before:]
+    # The knob says what it called before any answer comes back.
+    assert -1 < log.find(f"Calling HA action {action} for {DEFAULT_PLAYER}") < log.find(line), log
+    return line
 
 
 @pytest.mark.asyncio
