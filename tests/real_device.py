@@ -33,10 +33,27 @@ import requests
 from aioesphomeapi import APIClient, LogLevel
 from PIL import Image
 
-from conftest import SCREEN, Device, wait_for
+from conftest import SCREEN, TEST_CLIENT, Device, wait_for
 
 # How long a knob takes to come back after a restart, on the network.
 BOOT_TIMEOUT = 60
+
+
+def http(method: str, url: str, **kwargs: object) -> requests.Response:
+    """A request to the knob, tried again if it fails on the way: a proxy (the
+    egress proxy here) may reuse a kept-alive connection the knob has since
+    closed, which comes back as 502."""
+    for attempt in range(4):
+        try:
+            r = requests.request(method, url, timeout=30, **kwargs)
+            if r.status_code not in (502, 503, 504):
+                r.raise_for_status()
+                return r
+        except requests.ConnectionError:
+            if attempt == 3:
+                raise
+    r.raise_for_status()
+    return r
 
 
 class RemoteScreen:
@@ -46,11 +63,11 @@ class RemoteScreen:
         self.device = device
 
     def screenshot(self) -> Image.Image:
-        r = requests.get(f"{self.device.http}/screenshot.bmp", timeout=30)
-        r.raise_for_status()
+        r = http("GET", f"{self.device.http}/screenshot.bmp")
         image = Image.open(io.BytesIO(r.content)).convert("RGB")
         # LVGL's picture is before the display's rotation; the host's is after.
-        rotation = str(self.device.state_of("screen_rotation") or "0").rstrip("°")
+        # From the knob itself: the fake HA may not be connected (no_ha).
+        rotation = str(self.device.export_settings()["settings"].get("screen_rotation", "0")).rstrip("°")
         if rotation in ("90", "180", "270"):
             image = image.rotate(-int(rotation), expand=True)
         assert image.size == SCREEN, image.size
@@ -98,7 +115,7 @@ class RealDevice(Device):
 
     def _api_client(self) -> APIClient:
         return APIClient(self.api_host, self.api_port, None, noise_psk=self.key,
-                         client_info="red-smart-knob tests")
+                         client_info=TEST_CLIENT)
 
     # -- the log connection, which also tells us when the knob restarts
 
@@ -201,22 +218,31 @@ class RealDevice(Device):
         if action == "test_export_settings":
             return self.export_settings()
         if action == "test_import_settings":
-            r = requests.post(f"{self.http}/settings.json", data=data["settings"].encode(),
-                              headers={"Content-Type": "application/json"}, timeout=30)
-            r.raise_for_status()
-            return r.json()
+            return http("POST", f"{self.http}/settings.json", data=data["settings"].encode(),
+                        headers={"Content-Type": "application/json"}).json()
         return await super().call_for_response(action, **data)
 
     def export_settings(self) -> dict:
-        r = requests.get(f"{self.http}/settings.json", timeout=30)
-        r.raise_for_status()
-        return r.json()
+        return http("GET", f"{self.http}/settings.json").json()
 
     def import_settings(self, document: dict) -> dict:
-        r = requests.post(f"{self.http}/settings.json", data=json.dumps(document),
-                          headers={"Content-Type": "application/json"}, timeout=30)
-        r.raise_for_status()
-        return r.json()
+        return http("POST", f"{self.http}/settings.json", data=json.dumps(document),
+                    headers={"Content-Type": "application/json"}).json()
+
+
+async def hold_knob(api_host: str, api_port: int, key: str, exclusive: bool) -> None:
+    """test_exclusive: keep other API clients (Home Assistant) off the knob, or let them back."""
+    client = APIClient(api_host, api_port, None, noise_psk=key, client_info=TEST_CLIENT)
+    await client.connect(login=True)
+    try:
+        _, services = await client.list_entities_services()
+        action = next((s for s in services if s.name == "test_exclusive"), None)
+        if action is None:
+            raise pytest.UsageError("the knob has no test_exclusive action: flash a *.dev.yaml build")
+        await client.execute_service(action, {"exclusive": exclusive})
+        await client.device_info()  # handled by now
+    finally:
+        await client.disconnect()
 
 
 def read_api_key(secrets: Path) -> str:

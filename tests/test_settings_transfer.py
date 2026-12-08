@@ -57,7 +57,7 @@ async def test_export_covers_exactly_the_config_entities(device: Device) -> None
               if e.entity_category == EntityCategory.CONFIG}
     assert set(exported["settings"]) == set(config.values())
     for object_id, key in config.items():
-        if object_id != "theme_accent_color":
+        if not isinstance(exported["settings"][key], dict):  # lights are checked elsewhere
             assert exported["settings"][key] == device.state_of(object_id), object_id
 
 

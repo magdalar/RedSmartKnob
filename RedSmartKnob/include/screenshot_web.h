@@ -84,6 +84,8 @@ class ScreenshotHandler : public AsyncWebHandler {
 
     httpd_resp_set_type(r, "image/bmp");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    // Don't leave a proxy holding an idle connection the server will drop.
+    httpd_resp_set_hdr(r, "Connection", "close");
     httpd_resp_send_chunk(r, reinterpret_cast<const char *>(header), sizeof(header));
 
     std::unique_ptr<uint8_t[]> row(new uint8_t[row_bytes]());

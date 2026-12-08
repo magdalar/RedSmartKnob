@@ -116,6 +116,49 @@ around 860 MB in all.
 The first host build takes ~3 minutes. Firmware logs from the last run, every
 boot of a test in one file, are in `tests/output/<test>.log`.
 
+## On a real knob
+
+The same tests run against a knob flashed with a `*.dev.yaml` config, which
+includes `RedSmartKnob/dev_tools.yaml`: `/screenshot.bmp`, touch and knob
+actions, and `test_exclusive`. Use it when a change needs the certainty of real
+hardware (timing, memory, the display driver); the host run stays the everyday
+check. `pytest --device <address>` swaps the host firmware for the knob
+([`real_device.py`](real_device.py)):
+
+- each test starts from a restart, with the settings the host build has on a
+  fresh boot (taken from the host firmware, so build it first), imported
+  through `/settings.json`;
+- the knob's own settings are saved to `output/knob-settings-before.json` at the
+  start and put back at the end, and the run fails if they don't come back;
+- for the run, the knob closes API connections from any address but the tests'
+  (`test_exclusive`), so Home Assistant can't push real states or act on the
+  knob's HA actions. If a run dies, the knob lets HA back in 5 minutes after
+  its next boot;
+- screenshots come from `/screenshot.bmp`, touches go through
+  `test_touch_press` / `_move` / `_release`, and the log comes over the API;
+- tests marked `@pytest.mark.host_only("why")` are skipped: pulling the power,
+  the host's image server, the host firmware's process, host-only hooks.
+
+Most tests are written for controls mode and the host build's short waits, so
+flash a controls test build first:
+
+```bash
+scripts/esphome.sh -s reboot_request_delay 3s -s sleep_timer_minute_ms 1000 \
+  -s screen_timeout_secs_min 2 run devices/<device>/<name>.controls.dev.yaml
+.venv/bin/python -m pytest tests -p no:xdist --device <knob address> \
+  --device-secrets devices/<device>/secrets.yaml
+```
+
+`--device-api HOST:PORT` points at the knob's API (port 6053) when it's
+reached some other way than its address, through a tunnel say. Tests run one
+at a time (one knob); the suite takes about 35 minutes. Flash the knob's usual
+build again afterwards.
+
+To keep a test working in both places, wait for what the screen or the log
+shows (`wait_for`, `wait_for_state`) rather than for a fixed time, and keep a
+page from timing out (`idle_timeout_delay`) when a test takes screenshots as it
+goes: a knob's screenshot takes about a second.
+
 ## Screenshots
 
 `check_screen("name")` compares the screen with `golden/name.png`. A pixel

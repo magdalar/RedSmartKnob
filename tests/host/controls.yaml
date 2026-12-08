@@ -118,9 +118,9 @@ lvgl:
       long_press_time: 10s
 
 packages:
-  app_main: !include ../../RedSmartKnob/main.yaml
-  # test_knob_left / test_knob_right, as on the devices' dev builds.
+  # The test hooks the devices' dev builds have (test_knob_left, ...).
   dev_tools: !include ../../RedSmartKnob/dev_tools.yaml
+  app_main: !include ../../RedSmartKnob/main.yaml
 
 
 # Test hooks, called by tests over the native API. The knob actions

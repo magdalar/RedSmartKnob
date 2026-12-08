@@ -6,6 +6,7 @@ esphome:
     # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
     - include/screenshot_web.h
     - include/touch_inject.h
+    - include/test_clients.h
   build_flags:
     - -DLV_USE_SNAPSHOT=1
   on_boot:
@@ -15,12 +16,68 @@ esphome:
     - priority: -100
       then:
         - lambda: screenshot::start_screenshot_web();
+    # A test run that ended without giving the knob back (a crash, say) would
+    # keep HA out for good: if no test client connects within 5 minutes of
+    # boot, end it.
+    - priority: -100
+      then:
+        - delay: 5min
+        - if:
+            condition:
+              lambda: 'return id(test_run_exclusive) && !id(test_client_seen);'
+            then:
+              - logger.log: "No test client since boot: letting other API clients connect again"
+              - globals.set:
+                  id: test_run_exclusive
+                  value: 'false'
+
+globals:
+  # Set by test_exclusive: only API connections from the tests' address may
+  # stay open. Kept across restarts, since each test restarts the knob.
+  - id: test_run_exclusive
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+  - id: test_run_address
+    type: std::array<char, 48>  # test_clients::Address
+    restore_value: true
+  - id: test_client_seen
+    type: bool
+    initial_value: 'false'
 
 # Drive the knob from HA or a script (Developer tools > Actions, or the tests,
 # e.g. device.call("test_knob_left")). test_knob_left / test_knob_right run the
 # scripts the rotary encoder runs (devices/*/device/rotary_knob.yaml).
+# While a test run holds the knob, close connections from other addresses as
+# soon as they open (include/test_clients.h).
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          if (id(test_run_exclusive))
+            test_clients::drop_others(id(test_run_address));
+
 api:
+  on_client_connected:
+    - lambda: |-
+        if (test_clients::is_test_client(client_info.c_str()))
+          id(test_client_seen) = true;
   actions:
+    # Hold the knob for a test run: close and keep out API connections from
+    # any address but the caller's (Home Assistant's), until
+    # test_exclusive(false), or a boot with no test client for 5 minutes.
+    - action: test_exclusive
+      variables:
+        exclusive: bool
+      then:
+        - lambda: |-
+            if (exclusive && !test_clients::test_address(id(test_run_address))) {
+              ESP_LOGE("test_clients", "test_exclusive must be called by a test client");
+              return;
+            }
+            id(test_run_exclusive) = exclusive;
+            global_preferences->sync();
+            ESP_LOGI("test_clients", "Test run %s", exclusive ? "holds the knob" : "ended: other clients may connect");
     - action: test_knob_left
       then:
         - script.execute: knob_turn_left
