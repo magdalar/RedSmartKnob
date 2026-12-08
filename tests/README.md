@@ -29,6 +29,19 @@ new state is pushed to the firmware. To change one "remotely", as another app
 would, change it and call `device.publish(entity)`. They last across reboots,
 like HA's states.
 
+Actions the firmware calls with `on_success`/`on_error` get an answer, as from
+HA's ESPHome integration: the fake HA renders `data_template` into the data
+and `response_template` over the result (`fake_ha.render_template`: HA's
+sandbox, `to_json`, `config_entry_id()`, and HA's parsing of the rendered text),
+and sends `{"response": ...}`, or the error if the action failed. The result
+comes from `device.ha_responders[action]` (a function of the action's data) or
+from the entity's `respond()`. `FakeMusicLibrary` is Music Assistant's library
+as `media_player.browse_media` (give it to a `FakeMediaPlayer` as `library=`)
+and `music_assistant.get_library` (`device.ha_responders[...] =
+library.get_library`) show it. `test_ha_action_response` (in
+`RedSmartKnob/dev_tools.yaml`, so on a knob too) has the firmware call any such
+action and log the answer; `tests/test_fake_ha.py` uses it.
+
 The device can reboot within a test. On `host`, a restart (the Restart button,
 or the reboot after a settings change) ends the process with exit code 0;
 `Device.wait_for_restart()` waits for that and boots the firmware again,
@@ -51,9 +64,11 @@ closes after 0.5s (`menu_peek_ms`, 0.7s on the devices). The screen and idle
 timeouts themselves are as on the devices; set them low in a test that needs
 them.
 
-`host/controls.yaml` also defines API actions for tests: `test_knob_left` and
-`test_knob_right` (`device.call("test_knob_left")`) run the scripts the rotary
-encoder runs (`knob_turn_left` / `knob_turn_right`). `test_export_settings` and
+Tests can call API actions: `test_knob_left` and `test_knob_right`
+(`device.call("test_knob_left")`) run the scripts the rotary encoder runs
+(`knob_turn_left` / `knob_turn_right`). They come from
+`RedSmartKnob/dev_tools.yaml`, which the devices' dev builds include too.
+`host/controls.yaml` adds `test_export_settings` and
 `test_import_settings` run the settings import/export behind the devices'
 `/settings` page (the host build has no HTTP server); call them with
 `device.call_for_response(...)`, which returns their JSON.
@@ -102,6 +117,50 @@ around 860 MB in all.
 
 The first host build takes ~3 minutes. Firmware logs from the last run, every
 boot of a test in one file, are in `tests/output/<test>.log`.
+
+## On a real knob
+
+The same tests run against a knob flashed with a `*.dev.yaml` config, which
+includes `RedSmartKnob/dev_tools.yaml`: `/screenshot.bmp`, touch and knob
+actions, and the test-run hold (see "Dev builds" in the top README). Use it when a change needs the certainty of real
+hardware (timing, memory, the display driver); the host run stays the everyday
+check. `pytest --device <address>` swaps the host firmware for the knob
+([`real_device.py`](real_device.py)):
+
+- each test starts from a restart, with the settings the host build has on a
+  fresh boot (taken from the host firmware, so build it first), imported
+  through `/settings.json`;
+- the run holds the knob (`test_hold`): the knob saves its own settings (a
+  copy goes to `output/knob-settings-before.json`) and keeps Home Assistant out,
+  so HA can't push real states or act on the knob's HA actions. At the end
+  `test_recover` puts the settings back and lets HA in, and the run fails if
+  they didn't all come back. If a run dies, the knob stays held, with its
+  settings saved, until the next run or `http://<knob>/test` recovers it;
+- screenshots come from `/screenshot.bmp`, touches go through
+  `test_touch_press`, `test_touch_move` and `test_touch_release`, and the log
+  comes over the API;
+- tests marked `@pytest.mark.host_only("why")` are skipped: pulling the power,
+  the host's image server, the host firmware's process, host-only hooks.
+
+Most tests are written for controls mode and the host build's short waits, so
+flash a controls test build first:
+
+```bash
+scripts/esphome.sh -s reboot_request_delay 3s -s sleep_timer_minute_ms 1000 \
+  -s screen_timeout_secs_min 2 run devices/<device>/<name>.controls.dev.yaml
+.venv/bin/python -m pytest tests -p no:xdist --device <knob address> \
+  --device-secrets devices/<device>/secrets.yaml
+```
+
+`--device-api HOST:PORT` points at the knob's API (port 6053) when it's
+reached some other way than its address, through a tunnel say. Tests run one
+at a time (one knob); the suite takes about 35 minutes. Flash the knob's usual
+build again afterwards.
+
+To keep a test working in both places, wait for what the screen or the log
+shows (`wait_for`, `wait_for_state`) rather than for a fixed time, and keep a
+page from timing out (`idle_timeout_delay`) when a test takes screenshots as it
+goes: a knob's screenshot takes about a second.
 
 ## Screenshots
 

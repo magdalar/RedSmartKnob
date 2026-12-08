@@ -3,6 +3,7 @@
 On the devices it is served at http://<knob>/settings; the host build has no
 HTTP server, so these tests call the same code through API test hooks
 (test_export_settings / test_import_settings in tests/host/controls.yaml).
+With --device they go to the knob's /settings.json instead (real_device.py).
 """
 
 from __future__ import annotations
@@ -51,12 +52,12 @@ async def test_export_covers_exactly_the_config_entities(device: Device) -> None
     exported = await export(device)
     assert exported["format"] == "red-smart-knob-settings"
     assert exported["version"] == 1
-    assert exported["device"].startswith("knob-host")
+    assert exported["device"]  # the knob's name, with its MAC suffix
     config = {object_id: esphome_object_id(e.name) for object_id, e in device.entities.items()
               if e.entity_category == EntityCategory.CONFIG}
     assert set(exported["settings"]) == set(config.values())
     for object_id, key in config.items():
-        if object_id != "theme_accent_color":
+        if not isinstance(exported["settings"][key], dict):  # lights are checked elsewhere
             assert exported["settings"][key] == device.state_of(object_id), object_id
 
 
@@ -157,6 +158,7 @@ async def test_import_lists_settings_the_file_lacks(device: Device) -> None:
     assert set(result["missing"]) == everything - {"playlist_shuffle"}
 
 
+@pytest.mark.host_only("the renames are added by tests/host/controls.yaml")
 async def test_import_follows_renamed_settings_and_options(device: Device) -> None:
     # tests/host/controls.yaml adds the renames: older_shuffle -> old_shuffle ->
     # playlist_shuffle, and the idle page option old_playlists -> playlists.
@@ -172,6 +174,7 @@ async def test_import_follows_renamed_settings_and_options(device: Device) -> No
     await device.wait_for_state("idle_page_preference", "playlists")
 
 
+@pytest.mark.host_only("the renames are added by tests/host/controls.yaml")
 async def test_import_prefers_the_current_name(device: Device) -> None:
     # A file with both the old and the current name uses the current one.
     await device.settle(1)

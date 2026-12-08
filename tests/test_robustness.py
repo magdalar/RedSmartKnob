@@ -202,6 +202,7 @@ SOAK_SECONDS = 45
 
 
 @pytest.mark.long
+@pytest.mark.host_only("image server, and the firmware process's memory")
 async def test_track_and_art_soak(device: Device, image_server: ImageServer) -> None:
     # Track and cover changes every half second; the firmware's memory must
     # level off rather than grow with every change.

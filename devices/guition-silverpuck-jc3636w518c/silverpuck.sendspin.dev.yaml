@@ -23,6 +23,8 @@ ota:
     encryption:
 
 packages:
+  # Screenshots, touch and knob actions for tests (not in published firmware).
+  dev_tools: !include ../../RedSmartKnob/dev_tools.yaml
   setup: !include device/packages.yaml
  
 # vim: set tabstop=2 shiftwidth=2 expandtab:

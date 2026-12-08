@@ -29,7 +29,7 @@ from PIL import Image, ImageChops
 from Xlib import X, display as xdisplay
 from Xlib.ext import xtest
 
-from fake_ha import FakeEntity, ha_format
+from fake_ha import FakeEntity, ha_format, render_template
 from image_server import ImageServer
 
 pytest_plugins = ["memory_report"]
@@ -38,6 +38,7 @@ TESTS_DIR = Path(__file__).parent
 GOLDEN_DIR = TESTS_DIR / "golden"
 OUTPUT_DIR = TESTS_DIR / "output"
 SCREEN = (360, 360)
+TEST_CLIENT = "red-smart-knob tests"  # RedSmartKnob/include/dev/test_run.h
 
 
 # A pixel counts as changed when any channel differs by more than this, and a
@@ -53,15 +54,37 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="host firmware built from tests/host/controls.yaml (scripts/test.sh copies it here)",
     )
     parser.addoption(
+        "--device",
+        metavar="ADDRESS",
+        help="run on a knob flashed with a *.dev.yaml config, at this address (HTTP, port 80), "
+             "instead of the host firmware; see tests/README.md",
+    )
+    parser.addoption(
+        "--device-api",
+        metavar="HOST:PORT",
+        help="where the knob's native API answers (default: the --device address, port 6053)",
+    )
+    parser.addoption(
+        "--device-secrets",
+        metavar="SECRETS_YAML",
+        help="the secrets.yaml the knob was built with, for its api_encryption_key",
+    )
+    parser.addoption(
         "--update-golden",
         action="store_true",
         help="write screenshots to tests/golden/ instead of comparing against them",
     )
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Run @pytest.mark.long tests first: started last, they'd hold up the end of a run."""
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Run @pytest.mark.long tests first: started last, they'd hold up the end of a run.
+    With --device, skip the @pytest.mark.host_only tests."""
     items.sort(key=lambda item: item.get_closest_marker("long") is None)
+    if config.getoption("--device"):
+        for item in items:
+            if marker := item.get_closest_marker("host_only"):
+                item.add_marker(pytest.mark.skip(
+                    reason="host only: " + (marker.args[0] if marker.args else "needs the host build")))
 
 
 # --------------------------------------------------------------------------- X
@@ -147,6 +170,9 @@ class Device:
         self.ha_states: dict[tuple[str, str | None], str] = {}
         # Fake HA entities that react to actions (tests/fake_ha.py), by entity id.
         self.ha_entities: dict[str, FakeEntity] = {}
+        # Responses to actions not aimed at an entity (music_assistant.get_library):
+        # {action: function of the action's data}. Raise in it to fail the action.
+        self.ha_responders: dict[str, Callable[[dict[str, object]], object]] = {}
         self._reset_connection()
 
     def _reset_connection(self) -> None:
@@ -180,11 +206,15 @@ class Device:
         if connect:
             await self.connect_ha()
 
+    def _api_client(self) -> APIClient:
+        # The name dev builds let in while a test run holds the knob (test_hold).
+        return APIClient("127.0.0.1", self.port, None, client_info=TEST_CLIENT)
+
     async def connect_ha(self) -> None:
         """Connect the fake HA, as HA does when it starts or the device appears."""
         assert self.client is None, "the fake HA is already connected"
         self._reset_connection()
-        client = self.client = APIClient("127.0.0.1", self.port, None)
+        client = self.client = self._api_client()
         await client.connect(login=True)
         entities, services = await client.list_entities_services()
         self.entities = {e.object_id: e for e in entities}
@@ -308,6 +338,36 @@ class Device:
         entity = self.ha_entities.get(call.data.get("entity_id", ""))
         if entity is not None and entity.handle(call.service, call.data):
             self.publish(entity)
+        if call.call_id:  # the device waits to hear how it went
+            self._respond(call, entity)
+
+    def _respond(self, call: HomeassistantServiceCall, entity: FakeEntity | None) -> None:
+        """Answer an action as HA's ESPHome integration does (`on_success`/`on_error`).
+
+        HA renders `data_template` into the data, calls the action, renders
+        `response_template` (strictly) with the result as `response`, and sends
+        {"response": ...} as JSON; a failure sends its message instead.
+        """
+        try:
+            data: dict[str, object] = dict(call.data)
+            data.update({key: render_template(value, call.variables)
+                         for key, value in call.data_template.items()})
+            payload = b""
+            if call.wants_response:
+                if call.service in self.ha_responders:
+                    result = self.ha_responders[call.service](data)
+                elif entity is not None:
+                    result = entity.respond(call.service, data)
+                else:
+                    raise LookupError(f"nothing answers {call.service}")
+                if call.response_template:
+                    result = render_template(call.response_template, {"response": result},
+                                             strict=True)
+                payload = json.dumps({"response": result}).encode()
+        except Exception as ex:  # noqa: BLE001 (any failure goes back to the device)
+            self.client.send_homeassistant_action_response(call.call_id, False, str(ex))
+            return
+        self.client.send_homeassistant_action_response(call.call_id, True, "", payload)
 
     def actions_named(self, name: str) -> list[HomeassistantServiceCall]:
         return [a for a in self.actions if a.service == name]
@@ -323,10 +383,10 @@ class Device:
         await self.client.execute_service(self.services[action], data)
 
     async def call_for_response(self, action: str, **data: object) -> object:
-        """Call an API action that responds with JSON, and return the parsed response."""
+        """Call an API action that responds, and return its JSON (None for a status only)."""
         response = await self.client.execute_service(self.services[action], data, return_response=True)
         assert response is not None and response.success, response
-        return json.loads(response.response_data)
+        return json.loads(response.response_data) if response.response_data else None
 
     def press_button(self, object_id: str) -> None:
         self.client.button_command(self.entities[object_id].key)
@@ -476,18 +536,88 @@ def xserver(request: pytest.FixtureRequest) -> Iterator[XServer]:
     x.close()
 
 
+@pytest_asyncio.fixture(loop_scope="session", scope="session")
+async def knob(request: pytest.FixtureRequest, firmware: Path,
+               tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[dict | None]:
+    """With --device: the knob's connection details, and the settings each test
+    starts from (the host build's fresh-boot settings). The run holds the knob
+    (test_hold): it saves its own settings (a copy goes to
+    tests/output/knob-settings-before.json) and keeps Home Assistant out. At
+    the end, test_recover puts the settings back and lets HA in, and the run
+    fails if they didn't all come back. None without --device."""
+    address = request.config.getoption("--device")
+    if not address:
+        yield None
+        return
+    from real_device import read_api_key  # imports this module
+
+    secrets = request.config.getoption("--device-secrets")
+    if not secrets:
+        raise pytest.UsageError("--device needs --device-secrets (for the API key)")
+    api = request.config.getoption("--device-api") or f"{address}:6053"
+    api_host, _, api_port = api.rpartition(":")
+    http = address if "://" in address else f"http://{address}"
+
+    # The host build's settings on a fresh boot.
+    x = XServer()
+    tmp = tmp_path_factory.mktemp("defaults")
+    host = Device(firmware, x, tmp / "prefs", tmp / "host.log")
+    try:
+        await host.boot()
+        await host.settle(1)
+        defaults = await host.call_for_response("test_export_settings")
+    finally:
+        await host.shutdown()
+        x.close()
+
+    from real_device import http as knob_http, knob_action
+    key = read_api_key(Path(secrets))
+    api_port = int(api_port)
+    held = await knob_action(api_host, api_port, key, "test_state")
+    if held["holding"]:
+        # A run that died left it held: its saved settings are the knob's own.
+        print("the knob was still held by an earlier run; recovering from it at the end")
+    await knob_action(api_host, api_port, key, "test_hold")
+    saved = (await knob_action(api_host, api_port, key, "test_state"))["saved_settings"]
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    (OUTPUT_DIR / "knob-settings-before.json").write_text(json.dumps(saved, indent=1, ensure_ascii=False))
+    try:
+        yield {"http": http, "api_host": api_host, "api_port": api_port,
+               "key": key, "defaults": defaults}
+    finally:
+        # Put the knob's settings back, and check they are: a run must never
+        # leave someone's knob set up differently.
+        result = await knob_action(api_host, api_port, key, "test_recover")
+        now = knob_http("GET", f"{http}/settings.json").json()["settings"]
+        if not result["ok"] or now != saved["settings"]:
+            differ = {k: (saved["settings"].get(k), now.get(k))
+                      for k in set(saved["settings"]) | set(now)
+                      if saved["settings"].get(k) != now.get(k)}
+            pytest.fail(f"the knob's settings weren't all put back ({result}; was, is: {differ}); "
+                        f"they're in {OUTPUT_DIR / 'knob-settings-before.json'}")
+
+
 @pytest_asyncio.fixture
-async def device(firmware: Path, xserver: XServer, tmp_path: Path,
+async def device(firmware: Path, knob: dict | None, tmp_path: Path,
                  request: pytest.FixtureRequest) -> AsyncIterator[Device]:
     """A booted device; fails the test if the firmware died or logged an error."""
     OUTPUT_DIR.mkdir(exist_ok=True)
     # Test ids can hold "/" (parameters like "library://track/1").
     log_path = OUTPUT_DIR / (re.sub(r"[^\w.\-\[\]=]+", "_", request.node.name) + ".log")
     log_path.unlink(missing_ok=True)
-    dev = Device(firmware, xserver, tmp_path / "prefs", log_path)
+    connect = request.node.get_closest_marker("no_ha") is None
+    if knob is not None:
+        from real_device import RealDevice
+        dev: Device = RealDevice(knob["http"], knob["api_host"], knob["api_port"], knob["key"],
+                                 knob["defaults"], log_path)
+    else:
+        dev = Device(firmware, request.getfixturevalue("xserver"), tmp_path / "prefs", log_path)
     try:
         # @pytest.mark.no_ha boots without the fake HA; the test calls connect_ha().
-        await dev.boot(connect=request.node.get_closest_marker("no_ha") is None)
+        if knob is not None:
+            await dev.start(connect)
+        else:
+            await dev.boot(connect=connect)
         yield dev
         proc = dev.proc
         assert proc.poll() is None, f"firmware exited with {proc.returncode}; see {log_path}"

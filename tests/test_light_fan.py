@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from conftest import Device
+from conftest import Device, wait_for
 from fake_ha import DEFAULT_FAN, DEFAULT_LIGHT, FakeFan, FakeLight
 
 pytestmark = pytest.mark.asyncio
@@ -118,7 +118,13 @@ async def test_fan_arc_without_speed_steps(device: Device) -> None:
 
 async def page_with(device: Device, light: FakeLight | None = None,
                     fan: FakeFan | None = None) -> dict[str, tuple[int, int, int]]:
-    """Open the page with these entities in HA; returns each button's colour while off."""
+    """Open the page with these entities in HA; returns each button's colour while off.
+
+    The idle timeout goes to its longest first: these tests take screenshots
+    as they go, which on a real knob take a second or so each, and the page
+    mustn't time out back to the idle page meanwhile."""
+    device.client.number_command(device.entities["idle_timeout_delay"].key, 120)
+    await device.wait_for_state("idle_timeout_delay", 120.0)
     for entity in (light, fan):
         if entity is not None:
             device.add_ha_entity(entity)
@@ -174,30 +180,34 @@ async def test_light_arc_sets_brightness(device: Device) -> None:
     assert not light.on
 
 
+async def shows(device: Device, check, what: str) -> None:
+    """Wait for the screen to show it: a state from HA takes a moment to arrive
+    and draw, longer on a real knob than on the host."""
+    await wait_for(check, 5, what)
+
+
 async def test_light_follows_external_changes(device: Device) -> None:
     light = FakeLight(DEFAULT_LIGHT)
     off = await page_with(device, light=light)
 
     light.on, light.brightness = True, 64  # 25%
     device.publish(light)
-    await device.settle(0.5)
-    assert button_colour(device, "light") != off["light"]
-    assert arc_lit(device, "light", 10) and not arc_lit(device, "light", 50)
+    await shows(device, lambda: button_colour(device, "light") != off["light"], "the light button on")
+    await shows(device, lambda: arc_lit(device, "light", 10) and not arc_lit(device, "light", 50),
+                "the light arc at 25%")
 
     light.brightness = 204  # 80%
     device.publish(light)
-    await device.settle(0.5)
-    assert arc_lit(device, "light", 60) and not arc_lit(device, "light", 95)
+    await shows(device, lambda: arc_lit(device, "light", 60) and not arc_lit(device, "light", 95),
+                "the light arc at 80%")
 
     light.rgb_color = (255, 0, 0)
     device.publish(light)
-    await device.settle(0.5)
-    assert icon_has_colour(device, "light", (255, 0, 0))
+    await shows(device, lambda: icon_has_colour(device, "light", (255, 0, 0)), "a red light icon")
 
     light.on = False
     device.publish(light)
-    await device.settle(0.5)
-    assert button_colour(device, "light") == off["light"]
+    await shows(device, lambda: button_colour(device, "light") == off["light"], "the light button off")
 
 
 async def test_fan_follows_external_changes(device: Device) -> None:
@@ -207,17 +217,15 @@ async def test_fan_follows_external_changes(device: Device) -> None:
 
     fan.on, fan.speed = True, 1  # 33%
     device.publish(fan)
-    await device.settle(0.5)
-    assert button_colour(device, "fan") != off["fan"]
-    assert arc_lit(device, "fan", 15) and not arc_lit(device, "fan", 60)
+    await shows(device, lambda: button_colour(device, "fan") != off["fan"], "the fan button on")
+    await shows(device, lambda: arc_lit(device, "fan", 15) and not arc_lit(device, "fan", 60),
+                "the fan arc at 33%")
 
     fan.speed = 3  # 100%
     device.publish(fan)
-    await device.settle(0.5)
-    assert arc_lit(device, "fan", 80)
+    await shows(device, lambda: arc_lit(device, "fan", 80), "the fan arc at 100%")
 
     fan.on = False
     device.publish(fan)
-    await device.settle(0.5)
-    assert button_colour(device, "fan") == off["fan"]
-    assert not arc_lit(device, "fan", 20)
+    await shows(device, lambda: button_colour(device, "fan") == off["fan"] and not arc_lit(device, "fan", 20),
+                "the fan off")
