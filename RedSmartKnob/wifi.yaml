@@ -8,6 +8,17 @@ wifi:
 
 captive_portal:
 
+# The captive portal's HTTP server also serves the settings import/export page,
+# http://<knob>/settings, whenever the knob is on the network
+# (include/settings_web.h). Started late in boot, once the network stack is up.
+esphome:
+  includes:
+    - include/settings_web.h
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: settings_transfer::start_settings_web();
+
 # Supports flashing generic firmware, establishing wifi info via webserial.
 improv_serial:
 

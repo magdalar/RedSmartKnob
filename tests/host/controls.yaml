@@ -31,6 +31,15 @@ esphome:
             if (const char *port = getenv("KNOB_API_PORT")) {
               esphome::api::global_api_server->set_port(atoi(port));
             }
+    # Renames for tests/test_settings_transfer.py, as if these settings and
+    # options had once had other names (include/settings_transfer.h).
+    - priority: 900
+      then:
+        - lambda: |-
+            settings_transfer::renamed_settings().push_back({"older_shuffle", "old_shuffle"});
+            settings_transfer::renamed_settings().push_back({"old_shuffle", "playlist_shuffle"});
+            settings_transfer::renamed_options().push_back(
+                {"idle_page_preference", "old_playlists", "playlists"});
 
 host:
 
@@ -122,6 +131,20 @@ api:
     - action: test_knob_right
       then:
         - script.execute: knob_turn_right
+    # Settings import/export (include/settings_transfer.h), as the devices'
+    # /settings.json page does it; the host build has no HTTP server.
+    - action: test_export_settings
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda 'settings_transfer::export_settings(root);'
+    - action: test_import_settings
+      supports_response: only
+      variables:
+        settings: string
+      then:
+        - api.respond:
+            data: !lambda 'settings_transfer::import_settings(settings).to_json(root);'
 
 # The host platform's preferences file stores each entry's length in one byte,
 # so a text with the default max_length (255, a 256-byte entry) is never saved
