@@ -236,6 +236,12 @@ class Device:
         self.ha_responders: dict[str, Callable[[dict[str, object]], object]] = (
             {}
         )
+        # Actions whose answers the fake HA holds back, as from a slow or lost
+        # reply, until release_held_actions().
+        self.held_actions: set[str] = set()
+        self._held: list[tuple[HomeassistantServiceCall, FakeEntity | None]] = (
+            []
+        )
         self._reset_connection()
 
     def _reset_connection(self) -> None:
@@ -456,7 +462,18 @@ class Device:
         if entity is not None and entity.handle(call.service, call.data):
             self.publish(entity)
         if call.call_id:  # the device waits to hear how it went
+            if call.service in self.held_actions:
+                self._held.append((call, entity))
+            else:
+                self._respond(call, entity)
+
+    def release_held_actions(self) -> int:
+        """Answer the held actions now; return how many there were."""
+        held, self._held = self._held, []
+        self.held_actions.clear()
+        for call, entity in held:
             self._respond(call, entity)
+        return len(held)
 
     def _respond(
         self, call: HomeassistantServiceCall, entity: FakeEntity | None

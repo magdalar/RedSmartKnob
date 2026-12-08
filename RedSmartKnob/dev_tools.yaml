@@ -101,6 +101,39 @@ api:
                   ESP_LOGI("test_hooks", "Action response: %s", out.c_str());
             on_error:
               - lambda: 'ESP_LOGW("test_hooks", "Action failed: %s", error.c_str());'
+    # Drive the media browser (media_browser.yaml) as its page will:
+    # `command` is open_root, open, back, more or play (`index` for open and
+    # play, `enqueue` for play).
+    - action: test_media_browser
+      variables:
+        command: string
+        index: int
+        enqueue: string
+      then:
+        - lambda: |-
+            if (command == "open_root") {
+              id(media_browser_open_root)->execute();
+            } else if (command == "open") {
+              id(media_browser_open)->execute(index);
+            } else if (command == "back") {
+              id(media_browser_back)->execute();
+            } else if (command == "more") {
+              id(media_browser_more)->execute();
+            } else if (command == "play") {
+              id(media_browser_play)->execute(index, enqueue);
+            } else {
+              ESP_LOGW("test_hooks", "Unknown media browser command: %s",
+                       command.c_str());
+            }
+    # The media browser's levels, and up to 20 of the current level's items
+    # from `start`.
+    - action: test_media_browser_state
+      supports_response: only
+      variables:
+        start: int
+      then:
+        - api.respond:
+            data: !lambda 'media_browser::browser().to_json(root, start);'
     # Turn the knob one step: the scripts the rotary encoder runs
     # (devices/*/device/rotary_knob.yaml).
     - action: test_knob_left

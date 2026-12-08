@@ -13,7 +13,7 @@ Actions an entity doesn't know are recorded by the device but change nothing.
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from dataclasses import field
 import datetime
@@ -393,6 +393,8 @@ class LibraryItem:
     uri: str
     image: str | None = None
     artists: list[str] = field(default_factory=list)
+    # The artist, album or playlist (its URI) that browse_media lists it under.
+    parent: str | None = None
 
 
 # MA's browse root: (content id, title, media type of the items listed there).
@@ -407,6 +409,10 @@ LIBRARY_DIRECTORIES = [
 ]
 # MA's browse listings show the first 500 items, no paging
 MA_BROWSE_LIMIT = 500
+# What can be opened in MA's browse tree.
+EXPANDABLE_TYPES = ("artist", "album", "playlist")
+# HA lists its own media sources after MA's folders.
+HA_MEDIA_SOURCES = [("media-source://radio_browser", "Radio Browser")]
 
 
 def sample_library(
@@ -472,6 +478,22 @@ class FakeMusicLibrary:
             "thumbnail": thumbnail,
         }
 
+    def _children(
+        self, items: Iterable[LibraryItem]
+    ) -> list[dict[str, object]]:
+        return [
+            self._node(
+                i.name,
+                i.media_type,
+                i.uri,
+                i.media_type,
+                True,
+                i.media_type in EXPANDABLE_TYPES,
+                i.image,
+            )
+            for i in items
+        ][:MA_BROWSE_LIMIT]
+
     def browse(
         self, content_id: object = None, content_type: object = None
     ) -> dict[str, object]:
@@ -489,6 +511,17 @@ class FakeMusicLibrary:
                     title, "directory", cid, "music_assistant", False, True
                 )
                 for cid, title, _ in LIBRARY_DIRECTORIES
+            ] + [
+                self._node(
+                    title,
+                    "directory",
+                    cid,
+                    "app",
+                    False,
+                    True,
+                    "/api/brands/integration/radio_browser/logo.png",
+                )
+                for cid, title in HA_MEDIA_SOURCES
             ]
             return root
         for cid, title, media_type in LIBRARY_DIRECTORIES:
@@ -496,19 +529,24 @@ class FakeMusicLibrary:
                 level = self._node(
                     title, "directory", cid, "music_assistant", False, True
                 )
-                level["children"] = [
-                    self._node(
-                        i.name,
-                        i.media_type,
-                        i.uri,
-                        i.media_type,
-                        True,
-                        i.media_type in ("artist", "album", "playlist"),
-                        i.image,
-                    )
-                    for i in self.items
-                    if i.media_type == media_type
-                ][:MA_BROWSE_LIMIT]
+                level["children"] = self._children(
+                    i for i in self.items if i.media_type == media_type
+                )
+                return level
+        for item in self.items:
+            if item.uri == content_id and item.media_type in EXPANDABLE_TYPES:
+                level = self._node(
+                    item.name,
+                    item.media_type,
+                    item.uri,
+                    item.media_type,
+                    True,
+                    True,
+                    item.image,
+                )
+                level["children"] = self._children(
+                    i for i in self.items if i.parent == item.uri
+                )
                 return level
         raise LookupError(f"Media not found: {content_type} / {content_id}")
 
