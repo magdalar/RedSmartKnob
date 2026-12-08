@@ -16,10 +16,8 @@
 
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/application.h"
-
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
-
 #include "settings_transfer.h"
 
 namespace settings_transfer {
@@ -62,7 +60,7 @@ class SettingsWebHandler : public AsyncWebHandler {
 
   SettingsWebHandler() { this->done_ = xSemaphoreCreateBinary(); }
 
-  bool canHandle(AsyncWebServerRequest *request) const override {
+  bool canHandle(AsyncWebServerRequest* request) const override {
     char buf[AsyncWebServerRequest::URL_BUF_SIZE];
     auto url = request->url_to(buf);
     if (request->method() == HTTP_GET)
@@ -70,18 +68,18 @@ class SettingsWebHandler : public AsyncWebHandler {
     return request->method() == HTTP_POST && url == "/settings.json";
   }
 
-  void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override {
+  void handleBody(AsyncWebServerRequest* request, uint8_t* data, size_t len,
+                  size_t index, size_t total) override {
     if (index == 0) {
       this->body_.clear();
       this->too_big_ = total > MAX_BODY;
-      if (!this->too_big_)
-        this->body_.reserve(total);
+      if (!this->too_big_) this->body_.reserve(total);
     }
     if (!this->too_big_)
-      this->body_.append(reinterpret_cast<const char *>(data), len);
+      this->body_.append(reinterpret_cast<const char*>(data), len);
   }
 
-  void handleRequest(AsyncWebServerRequest *request) override {
+  void handleRequest(AsyncWebServerRequest* request) override {
     char buf[AsyncWebServerRequest::URL_BUF_SIZE];
     auto url = request->url_to(buf);
     if (request->method() == HTTP_GET && url == "/settings") {
@@ -91,7 +89,8 @@ class SettingsWebHandler : public AsyncWebHandler {
     if (request->method() == HTTP_GET) {
       std::string json;
       this->in_main_loop_([&json] {
-        auto out = esphome::json::build_json([](JsonObject root) { export_settings(root); });
+        auto out = esphome::json::build_json(
+            [](JsonObject root) { export_settings(root); });
         json.assign(out.c_str(), out.size());
       });
       request->send(request->beginResponse(200, "application/json", json));
@@ -108,7 +107,8 @@ class SettingsWebHandler : public AsyncWebHandler {
     std::string json;
     this->in_main_loop_([&json, &body] {
       ImportResult result = import_settings(body);
-      auto out = esphome::json::build_json([&result](JsonObject root) { result.to_json(root); });
+      auto out = esphome::json::build_json(
+          [&result](JsonObject root) { result.to_json(root); });
       json.assign(out.c_str(), out.size());
     });
     request->send(request->beginResponse(200, "application/json", json));
@@ -119,12 +119,13 @@ class SettingsWebHandler : public AsyncWebHandler {
  protected:
   // Run f in the main loop and wait until it has run (f may capture locals by
   // reference). One request at a time: the HTTP server has a single task.
-  void in_main_loop_(std::function<void()> &&f) {
+  void in_main_loop_(std::function<void()>&& f) {
     SemaphoreHandle_t done = this->done_;
-    esphome::App.scheduler.set_timeout(static_cast<const void *>(this), 0, [f = std::move(f), done]() {
-      f();
-      xSemaphoreGive(done);
-    });
+    esphome::App.scheduler.set_timeout(static_cast<const void*>(this), 0,
+                                       [f = std::move(f), done]() {
+                                         f();
+                                         xSemaphoreGive(done);
+                                       });
     xSemaphoreTake(done, portMAX_DELAY);
   }
 
@@ -136,8 +137,9 @@ class SettingsWebHandler : public AsyncWebHandler {
 // Serve the settings page whenever the knob is on the network, not only while
 // the captive portal is up. Call once, at boot.
 inline void start_settings_web() {
-  auto *base = esphome::web_server_base::global_web_server_base;
-  base->add_handler(new SettingsWebHandler());  // NOLINT(cppcoreguidelines-owning-memory)
+  auto* base = esphome::web_server_base::global_web_server_base;
+  base->add_handler(
+      new SettingsWebHandler());  // NOLINT(cppcoreguidelines-owning-memory)
   base->init();
 }
 

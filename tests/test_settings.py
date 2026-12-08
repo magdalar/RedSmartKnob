@@ -20,8 +20,9 @@ REBOOT_SETTINGS = [
 
 @pytest.mark.host_only("can't pull a knob's power")
 @pytest.mark.parametrize(("setting", "value"), REBOOT_SETTINGS)
-async def test_setting_survives_power_loss_before_reboot(device: Device, setting: str,
-                                                         value: str) -> None:
+async def test_setting_survives_power_loss_before_reboot(
+    device: Device, setting: str, value: str
+) -> None:
     # A changed setting asks for a reboot a minute later. Pulling the plug
     # before then must not lose it.
     await device.wait_for_action("homeassistant.update_entity")
@@ -33,7 +34,9 @@ async def test_setting_survives_power_loss_before_reboot(device: Device, setting
 
 
 @pytest.mark.parametrize(("setting", "value"), REBOOT_SETTINGS)
-async def test_setting_is_used_after_reboot(device: Device, setting: str, value: str) -> None:
+async def test_setting_is_used_after_reboot(
+    device: Device, setting: str, value: str
+) -> None:
     await device.wait_for_action("homeassistant.update_entity")
     old = device.state_of(setting)
     assert any(entity == old for entity, _ in device.subscriptions)
@@ -50,7 +53,9 @@ async def test_setting_is_used_after_reboot(device: Device, setting: str, value:
 
 
 @pytest.mark.parametrize(("setting", "value"), REBOOT_SETTINGS)
-async def test_rejected_setting_is_not_saved(device: Device, setting: str, value: str) -> None:
+async def test_rejected_setting_is_not_saved(
+    device: Device, setting: str, value: str
+) -> None:
     # An entity of the wrong kind is rejected. It must not come back after the
     # next save and reboot, here caused by changing another setting.
     await device.wait_for_action("homeassistant.update_entity")

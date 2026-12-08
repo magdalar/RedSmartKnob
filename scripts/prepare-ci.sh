@@ -11,14 +11,14 @@ usage() {
 
 while getopts "f:" opt; do
   case ${opt} in
-    f )
+    f)
       FW_VERSION="$OPTARG"
       ;;
-    \? )
+    \?)
       # Invalid flag passed
       usage
       ;;
-    : )
+    :)
       # Flag passed without an argument
       echo "Error: Invalid option: -$OPTARG requires an argument" >&2
       usage
@@ -26,11 +26,11 @@ while getopts "f:" opt; do
   esac
 done
 
-shift $((OPTIND -1))
+shift $((OPTIND - 1))
 
 if [ -z "$FW_VERSION" ]; then
-    echo "::error:FAILED: No FW_VERSION set."
-    usage
+  echo "::error:FAILED: No FW_VERSION set."
+  usage
 fi
 
 set -xeuo pipefail
@@ -56,7 +56,7 @@ for config in "${configs[@]}"; do
     -e '/^    url:.*/d' \
     -e '/^    files:.*/d' \
     -e '/^    refresh:.*/d' \
-     "${config}"
+    "${config}"
 done
 
 echo "Done!"

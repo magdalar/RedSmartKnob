@@ -79,7 +79,7 @@ text_sensor:
         - lvgl.label.update:
             id: light_toggle_button_label
             text_color: !lambda |-
-                int r = 255, g = 255, b = 255; // Default fallback
+                int r = 255, g = 255, b = 255;  // Default fallback
                 // HA stringifies lists as "[255, 100, 50]" or "(255, 100, 50)"
                 if (sscanf(x.c_str(), "[%d, %d, %d]", &r, &g, &b) == 3 ||
                     sscanf(x.c_str(), "(%d, %d, %d)", &r, &g, &b) == 3) {
@@ -142,20 +142,25 @@ text:
           }
           if (!x.starts_with("light.")) {
             // It's bad, reject it. Don't need to reboot.
-            ESP_LOGW("actions_light_fan", "Rejecting invalid light entity; must start with \"light.\"; found: %s", x.c_str());
+            ESP_LOGW(
+                "actions_light_fan",
+                "Rejecting invalid light entity; must start with \"light.\"; found: %s",
+                x.c_str());
             // ESPHome saves the value it got once this action returns, even a
             // rejected one; set the current value again right after that.
-            auto *setting = id(target_light_entity);
+            auto* setting = id(target_light_entity);
             const std::string current = setting->state;
             setting->publish_state(current);
-            App.scheduler.set_timeout(setting, "revert_rejected", 0, [setting, current]() {
-              setting->make_call().set_value(current).perform();
-            });
+            App.scheduler.set_timeout(
+                setting, "revert_rejected", 0, [setting, current]() {
+                  setting->make_call().set_value(current).perform();
+                });
             return;
           }
           // New value accepted, ask for a reboot.
           id(target_light_entity).publish_state(x);
-          ESP_LOGI("actions_light_fan", "New light entity: %s. Will request reboot.", x.c_str());
+          ESP_LOGI("actions_light_fan", "New light entity: %s. Will request reboot.",
+                   x.c_str());
           id(slow_trigger_reboot_sequence)->execute();
 
   - platform: template
@@ -200,20 +205,25 @@ text:
           }
           if (!x.starts_with("fan.")) {
             // It's bad, reject it. Don't need to reboot.
-            ESP_LOGW("actions_light_fan", "Rejecting invalid fan entity; must start with \"fan.\"; found: %s", x.c_str());
+            ESP_LOGW(
+                "actions_light_fan",
+                "Rejecting invalid fan entity; must start with \"fan.\"; found: %s",
+                x.c_str());
             // ESPHome saves the value it got once this action returns, even a
             // rejected one; set the current value again right after that.
-            auto *setting = id(target_fan_entity);
+            auto* setting = id(target_fan_entity);
             const std::string current = setting->state;
             setting->publish_state(current);
-            App.scheduler.set_timeout(setting, "revert_rejected", 0, [setting, current]() {
-              setting->make_call().set_value(current).perform();
-            });
+            App.scheduler.set_timeout(
+                setting, "revert_rejected", 0, [setting, current]() {
+                  setting->make_call().set_value(current).perform();
+                });
             return;
           }
           // New value accepted, ask for a reboot.
           id(target_fan_entity).publish_state(x);
-          ESP_LOGI("actions_light_fan", "New fan entity: %s. Will request reboot.", x.c_str());
+          ESP_LOGI("actions_light_fan", "New fan entity: %s. Will request reboot.",
+                   x.c_str());
           id(slow_trigger_reboot_sequence)->execute();
 
 esphome:
@@ -227,7 +237,8 @@ esphome:
             // Static as set_entity_id takes the c_str pointer.
             static const std::string new_entity = id(target_light_entity).state;
             if (!new_entity.empty()) {
-              ESP_LOGI("actions_light_fan", "Updating light entity: %s", new_entity.c_str());
+              ESP_LOGI("actions_light_fan", "Updating light entity: %s",
+                       new_entity.c_str());
               id(light_current_state)->set_entity_id(new_entity.c_str());
               id(light_current_brightness)->set_entity_id(new_entity.c_str());
               id(light_current_color)->set_entity_id(new_entity.c_str());
@@ -238,7 +249,8 @@ esphome:
             // Static as set_entity_id takes the c_str pointer.
             static const std::string new_entity = id(target_fan_entity).state;
             if (!new_entity.empty()) {
-              ESP_LOGI("actions_light_fan", "Updating fan entity: %s", new_entity.c_str());
+              ESP_LOGI("actions_light_fan", "Updating fan entity: %s",
+                       new_entity.c_str());
               id(fan_current_state)->set_entity_id(new_entity.c_str());
               id(fan_current_speed)->set_entity_id(new_entity.c_str());
               id(fan_percentage_step)->set_entity_id(new_entity.c_str());
@@ -286,8 +298,8 @@ script:
           int pct = value;
           const float step = id(fan_percentage_step).state;
           if (!std::isnan(step) && step > 0.0f && step < 100.0f) {
-            const int speeds = (int) lroundf(100.0f / step);
-            int speed = (int) lroundf(value / step);
+            const int speeds = (int)lroundf(100.0f / step);
+            int speed = (int)lroundf(value / step);
             if (speed < 0) speed = 0;
             if (speed > speeds) speed = speeds;
             // The percentage HA reports for that speed. HA rounds a requested

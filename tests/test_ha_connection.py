@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from PIL import Image
+from PIL import ImageChops
 import pytest
-from PIL import Image, ImageChops
 
-from conftest import Device, wait_for
+from conftest import Device
+from conftest import wait_for
 from fake_ha import FakeMediaPlayer
 
 pytestmark = pytest.mark.asyncio
@@ -18,8 +20,13 @@ def status_icon(device: Device) -> Image.Image:
 
 
 def same(a: Image.Image, b: Image.Image) -> bool:
-    return ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0) \
-        .histogram()[255] == 0
+    return (
+        ImageChops.difference(a, b)
+        .convert("L")
+        .point(lambda v: 255 if v > 24 else 0)
+        .histogram()[255]
+        == 0
+    )
 
 
 async def wait_for_log(device: Device, text: str, timeout: float = 5) -> None:
@@ -35,7 +42,9 @@ async def test_ha_disconnect_and_reconnect(device: Device) -> None:
     await device.disconnect_ha()
     await wait_for_log(device, "Home Assistant disconnected.")
     await device.settle(0.5)
-    assert not same(status_icon(device), connected_icon), "the status icon didn't change"
+    assert not same(
+        status_icon(device), connected_icon
+    ), "the status icon didn't change"
 
     # The controls still work offline, and don't try to reach HA.
     await device.tap(180, 180)
@@ -44,7 +53,9 @@ async def test_ha_disconnect_and_reconnect(device: Device) -> None:
     await device.tap(180, 198)  # play/pause in the controls popup
     await device.settle(0.5)
     assert "set_media_play_pause triggered." in device.log()
-    assert "'media_player.media_play_pause' dropped" not in device.log()  # not even tried
+    assert (
+        "'media_player.media_play_pause' dropped" not in device.log()
+    )  # not even tried
     assert player.state == "playing"
 
     # Meanwhile another remote skips a track. HA has the new state; nothing

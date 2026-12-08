@@ -12,20 +12,20 @@ usage() {
 
 while getopts "f:p:o:" opt; do
   case ${opt} in
-    f )
+    f)
       FW_VERSION="$OPTARG"
       ;;
-    p )
+    p)
       PAGES_BASE_URL="$OPTARG"
       ;;
-    o )
+    o)
       OUTPUT_DIR="$OPTARG"
       ;;
-    \? )
+    \?)
       # Invalid flag passed
       usage
       ;;
-    : )
+    :)
       # Flag passed without an argument
       echo "Error: Invalid option: -$OPTARG requires an argument" >&2
       usage
@@ -34,12 +34,12 @@ while getopts "f:p:o:" opt; do
 done
 
 # Shift off the parsed options so $1, $2, etc. point to any remaining non-flag arguments
-shift $((OPTIND -1))
+shift $((OPTIND - 1))
 
 # Validation: Check if any required variables are still empty
 if [ -z "$FW_VERSION" ] || [ -z "$PAGES_BASE_URL" ] || [ -z "$OUTPUT_DIR" ]; then
-    echo "Error: Missing required arguments." >&2
-    usage
+  echo "Error: Missing required arguments." >&2
+  usage
 fi
 
 set -xeuo pipefail

@@ -7,13 +7,15 @@ be running at the end and must not have logged an error.
 from __future__ import annotations
 
 import asyncio
-import time
 from pathlib import Path
+import time
 
 import pytest
 
 from conftest import Device
-from fake_ha import DEFAULT_PLAYER, FakeMediaPlayer, Track
+from fake_ha import DEFAULT_PLAYER
+from fake_ha import FakeMediaPlayer
+from fake_ha import Track
 from image_server import ImageServer
 
 pytestmark = pytest.mark.asyncio
@@ -25,7 +27,9 @@ TIME_MASKS = ((30, 20, 330, 135),)
 async def wait_for_log(device: Device, text: str, timeout: float = 5) -> None:
     deadline = time.monotonic() + timeout
     while text not in device.log():
-        assert time.monotonic() < deadline, f"timed out waiting for log line {text!r}"
+        assert (
+            time.monotonic() < deadline
+        ), f"timed out waiting for log line {text!r}"
         await asyncio.sleep(0.05)
 
 
@@ -41,13 +45,23 @@ async def still_responsive(device: Device) -> None:
 
 
 @pytest.mark.parametrize("state", ["unavailable", "unknown", "off", "idle"])
-async def test_player_in_odd_state_then_back(device: Device, state: str) -> None:
+async def test_player_in_odd_state_then_back(
+    device: Device, state: str
+) -> None:
     player = device.add_ha_entity(FakeMediaPlayer(playing=True))
     await wait_for_log(device, "Music track: Track 1")
     # HA drops a player's media attributes when it goes unavailable.
-    device.set_ha_state(DEFAULT_PLAYER, state, media_title=None, media_artist=None,
-                        media_album_name=None, media_duration=None, media_position=None,
-                        media_content_id=None, entity_picture=None)
+    device.set_ha_state(
+        DEFAULT_PLAYER,
+        state,
+        media_title=None,
+        media_artist=None,
+        media_album_name=None,
+        media_duration=None,
+        media_position=None,
+        media_content_id=None,
+        entity_picture=None,
+    )
     await device.settle(2)
     await still_responsive(device)
 
@@ -56,26 +70,46 @@ async def test_player_in_odd_state_then_back(device: Device, state: str) -> None
     await wait_for_log(device, "Music state changed to: playing")
 
 
-async def test_missing_and_empty_attributes(device: Device, check_screen) -> None:
+async def test_missing_and_empty_attributes(
+    device: Device, check_screen
+) -> None:
     # A player that reports a title and nothing else, then empty strings.
     device.set_ha_state(DEFAULT_PLAYER, "playing", media_title="Only a Title")
     await wait_for_log(device, "Music track: Only a Title")
     await device.settle(1)
     check_screen("odd_title_only", masks=TIME_MASKS + ((110, 310, 250, 340),))
-    device.set_ha_state(DEFAULT_PLAYER, "playing", media_title="", media_artist="",
-                        media_album_name="")
+    device.set_ha_state(
+        DEFAULT_PLAYER,
+        "playing",
+        media_title="",
+        media_artist="",
+        media_album_name="",
+    )
     await device.settle(1.5)
     await still_responsive(device)
 
 
-@pytest.mark.parametrize(("duration", "position"), [
-    ("abc", "xyz"), ("", ""), ("-5", "-3"), ("nan", "inf"), ("1e12", "5"),
-])
-async def test_non_numeric_duration_and_position(device: Device, duration: str,
-                                                 position: str) -> None:
-    device.set_ha_state(DEFAULT_PLAYER, "playing", media_title="Odd Numbers",
-                        media_content_id="library://track/1",
-                        media_duration=duration, media_position=position)
+@pytest.mark.parametrize(
+    ("duration", "position"),
+    [
+        ("abc", "xyz"),
+        ("", ""),
+        ("-5", "-3"),
+        ("nan", "inf"),
+        ("1e12", "5"),
+    ],
+)
+async def test_non_numeric_duration_and_position(
+    device: Device, duration: str, position: str
+) -> None:
+    device.set_ha_state(
+        DEFAULT_PLAYER,
+        "playing",
+        media_title="Odd Numbers",
+        media_content_id="library://track/1",
+        media_duration=duration,
+        media_position=position,
+    )
     await wait_for_log(device, "Music track: Odd Numbers")
     await device.settle(2.5)  # a few rounds of the position counter
     await still_responsive(device)
@@ -96,15 +130,23 @@ async def test_player_entity_that_does_not_exist(device: Device) -> None:
 # ---------------------------------------------------------------- metadata
 
 
-@pytest.mark.parametrize("title", [
-    "A" * 200,                     # far over the 80-byte cut
-    "a" * 79 + "é" + "tail",       # the cut lands inside a two-byte character
-    "a" * 78 + "東" + "tail",       # ... and inside a three-byte one
-    "🎵" * 30,                      # four-byte characters the font lacks
-], ids=["200_ascii", "cut_in_2_byte", "cut_in_3_byte", "emoji"])
+@pytest.mark.parametrize(
+    "title",
+    [
+        "A" * 200,  # far over the 80-byte cut
+        "a" * 79 + "é" + "tail",  # the cut lands inside a two-byte character
+        "a" * 78 + "東" + "tail",  # ... and inside a three-byte one
+        "🎵" * 30,  # four-byte characters the font lacks
+    ],
+    ids=["200_ascii", "cut_in_2_byte", "cut_in_3_byte", "emoji"],
+)
 async def test_long_titles(device: Device, title: str) -> None:
-    device.add_ha_entity(FakeMediaPlayer(
-        tracks=[Track(title, "Artist", "Album", 200, "library://track/1")], playing=True))
+    device.add_ha_entity(
+        FakeMediaPlayer(
+            tracks=[Track(title, "Artist", "Album", 200, "library://track/1")],
+            playing=True,
+        )
+    )
     await wait_for_log(device, "Music track: ")
     await device.settle(3)  # the labels scroll
     await still_responsive(device)
@@ -124,9 +166,14 @@ async def test_non_latin_metadata(device: Device, check_screen) -> None:
 async def test_track_over_an_hour(device: Device, check_screen) -> None:
     # Positions over an hour show as h:mm:ss. Paused, so the time holds still.
     now = [1000.0]
-    track = Track("Long Mix", "DJ", "Live", 2 * 3600 + 2 * 60 + 2, "library://track/1")
-    player = device.add_ha_entity(FakeMediaPlayer(
-        tracks=[track], playing=True, position=3725, clock=lambda: now[0]))
+    track = Track(
+        "Long Mix", "DJ", "Live", 2 * 3600 + 2 * 60 + 2, "library://track/1"
+    )
+    player = device.add_ha_entity(
+        FakeMediaPlayer(
+            tracks=[track], playing=True, position=3725, clock=lambda: now[0]
+        )
+    )
     await wait_for_log(device, "Music track: Long Mix")
     await device.settle(1)
     player.handle("media_player.media_pause", {})
@@ -135,32 +182,50 @@ async def test_track_over_an_hour(device: Device, check_screen) -> None:
     check_screen("odd_over_an_hour", masks=TIME_MASKS)
 
 
-BOOK_TITLE = "The Extraordinarily Long and Winding Chronicles, Book Three: The Return"
+BOOK_TITLE = (
+    "The Extraordinarily Long and Winding Chronicles, Book Three: The Return"
+)
 BOOK_DESCRIPTION = (
     "Book Three.\n\nOur heroes return to the city of their birth, where nothing is as "
-    "they left it.\r\n\tNarrated by Someone Famous. Unabridged.\n" * 40)
+    "they left it.\r\n\tNarrated by Someone Famous. Unabridged.\n" * 40
+)
 
 
-async def test_audiobook_title_and_description(device: Device, check_screen) -> None:
+async def test_audiobook_title_and_description(
+    device: Device, check_screen
+) -> None:
     # Music Assistant sends an audiobook's full title as the track and its
     # description (paragraphs, line breaks and all) as the album. Both scroll
     # on one line each; nothing may spill over the rest of the page.
     now = [1000.0]
-    book = Track(BOOK_TITLE, "An Author", BOOK_DESCRIPTION, 36000, "library://audiobook/7")
-    player = device.add_ha_entity(FakeMediaPlayer(
-        tracks=[book], playing=True, position=754, clock=lambda: now[0]))
+    book = Track(
+        BOOK_TITLE,
+        "An Author",
+        BOOK_DESCRIPTION,
+        36000,
+        "library://audiobook/7",
+    )
+    player = device.add_ha_entity(
+        FakeMediaPlayer(
+            tracks=[book], playing=True, position=754, clock=lambda: now[0]
+        )
+    )
     await device.wait_for_state("current_media_type", "audiobook")
     await device.settle(1)
     player.handle("media_player.media_pause", {})  # hold the position still
     device.publish(player)
     await device.settle(1.5)
     # Masked: the date and clock, and the two scrolling rows.
-    check_screen("odd_audiobook_time",
-                 masks=TIME_MASKS + ((0, 264, 360, 294), (0, 295, 360, 313)))
+    check_screen(
+        "odd_audiobook_time",
+        masks=TIME_MASKS + ((0, 264, 360, 294), (0, 295, 360, 313)),
+    )
     await device.tap(180, 180)
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.settle(1)
-    check_screen("odd_audiobook_popup", masks=((0, 82, 360, 113), (0, 114, 360, 131)))
+    check_screen(
+        "odd_audiobook_popup", masks=((0, 82, 360, 113), (0, 114, 360, 131))
+    )
 
 
 # ---------------------------------------------------------------- load
@@ -178,8 +243,16 @@ async def test_fast_knob_spins(device: Device) -> None:
 
 @pytest.mark.long
 async def test_burst_of_updates(device: Device) -> None:
-    tracks = [Track(f"Burst {n}", f"Artist {n}", f"Album {n}", 200 + n,
-                    f"library://track/{n}") for n in range(200)]
+    tracks = [
+        Track(
+            f"Burst {n}",
+            f"Artist {n}",
+            f"Album {n}",
+            200 + n,
+            f"library://track/{n}",
+        )
+        for n in range(200)
+    ]
     player = device.add_ha_entity(FakeMediaPlayer(tracks=tracks, playing=True))
     await device.settle(1)
     for _ in range(199):
@@ -203,13 +276,32 @@ SOAK_SECONDS = 45
 
 @pytest.mark.long
 @pytest.mark.host_only("image server, and the firmware process's memory")
-async def test_track_and_art_soak(device: Device, image_server: ImageServer) -> None:
+async def test_track_and_art_soak(
+    device: Device, image_server: ImageServer
+) -> None:
     # Track and cover changes every half second; the firmware's memory must
     # level off rather than grow with every change.
-    colours = ["red", "green", "blue", "yellow", "ff8800", "8800ff", "00ffff", "777777"]
-    tracks = [Track(f"Soak {n}", f"Artist {n % 7}", f"Album {n % 5}", 180 + n,
-                    f"library://track/{n}", picture=image_server.url(colours[n % len(colours)]))
-              for n in range(len(colours) * 3)]
+    colours = [
+        "red",
+        "green",
+        "blue",
+        "yellow",
+        "ff8800",
+        "8800ff",
+        "00ffff",
+        "777777",
+    ]
+    tracks = [
+        Track(
+            f"Soak {n}",
+            f"Artist {n % 7}",
+            f"Album {n % 5}",
+            180 + n,
+            f"library://track/{n}",
+            picture=image_server.url(colours[n % len(colours)]),
+        )
+        for n in range(len(colours) * 3)
+    ]
     player = device.add_ha_entity(FakeMediaPlayer(tracks=tracks, playing=True))
     await device.knob_to_page("media")
     pid = device.proc.pid
@@ -227,11 +319,15 @@ async def test_track_and_art_soak(device: Device, image_server: ImageServer) -> 
         samples.append(rss_kb(pid))
 
     # Compare the second half with the first, after a warm-up.
-    warm = samples[len(samples) // 4:]
-    first, second = warm[:len(warm) // 2], warm[len(warm) // 2:]
+    warm = samples[len(samples) // 4 :]
+    first, second = warm[: len(warm) // 2], warm[len(warm) // 2 :]
     growth_kb = max(second) - max(first)
-    print(f"soak: {step} changes, {len(image_server.requests)} covers fetched, "
-          f"RSS {samples[0] // 1024}..{max(samples) // 1024} MB, growth {growth_kb} kB")
+    print(
+        f"soak: {step} changes, {len(image_server.requests)} covers fetched, "
+        f"RSS {samples[0] // 1024}..{max(samples) // 1024} MB, growth {growth_kb} kB"
+    )
     assert len(image_server.requests) >= step // 2
-    assert growth_kb < 2048, f"memory grew {growth_kb} kB over the second half of the soak"
+    assert (
+        growth_kb < 2048
+    ), f"memory grew {growth_kb} kB over the second half of the soak"
     await still_responsive(device)

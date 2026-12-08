@@ -31,8 +31,8 @@
       float v = id(battery_voltage).state;
       // guard against NaN/Inf and obviously impossible voltages
       if (std::isnan(v) || std::isinf(v)) return 0.0;
-      if (v < 2.5) return 0.0;      // below expected battery range -> 0%
-      if (v > 4.5) return 4.5;      // clamp extremely high voltages
+      if (v < 2.5) return 0.0;  // below expected battery range -> 0%
+      if (v > 4.5) return 4.5;  // clamp extremely high voltages
       return v;
     filters:
       - calibrate_linear:

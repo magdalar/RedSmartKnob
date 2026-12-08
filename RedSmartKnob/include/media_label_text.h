@@ -6,7 +6,7 @@
 // not cut inside a UTF-8 character. Music Assistant sends an audiobook's
 // description as its album: whole paragraphs, with line breaks that would
 // otherwise stack lines over the rest of the page.
-inline std::string media_label_text(const std::string &in) {
+inline std::string media_label_text(const std::string& in) {
   constexpr size_t MAX_BYTES = 80;
   std::string out;
   bool pending_space = false;
@@ -20,7 +20,8 @@ inline std::string media_label_text(const std::string &in) {
       pending_space = false;
     }
     out += c;
-    if (out.size() > MAX_BYTES + 3) break;  // enough to find a character boundary
+    if (out.size() > MAX_BYTES + 3)
+      break;  // enough to find a character boundary
   }
   if (out.size() > MAX_BYTES) {
     size_t n = MAX_BYTES;

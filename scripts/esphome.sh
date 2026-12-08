@@ -46,7 +46,7 @@ if [ "$version" = "$pinned" ] && [ -z "${ESPHOME_KEEP_CACHES:-}" ]; then
 fi
 
 if [ -z "${ESPHOME_CACHE_LOCKED:-}" ]; then
-  exec 9>"$ESPHOME_DATA_DIR.lock"
+  exec 9> "$ESPHOME_DATA_DIR.lock"
   if ! flock -n 9; then
     echo "waiting for another ESPHome $version build to finish..." >&2
     flock 9

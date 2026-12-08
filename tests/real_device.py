@@ -27,15 +27,19 @@ from __future__ import annotations
 import asyncio
 import io
 import json
-import re
 from pathlib import Path
+import re
 
+from aioesphomeapi import APIClient
+from aioesphomeapi import LogLevel
+from PIL import Image
 import pytest
 import requests
-from aioesphomeapi import APIClient, LogLevel
-from PIL import Image
 
-from conftest import SCREEN, TEST_CLIENT, Device, wait_for
+from conftest import Device
+from conftest import SCREEN
+from conftest import TEST_CLIENT
+from conftest import wait_for
 
 # How long a knob takes to come back after a restart, on the network.
 BOOT_TIMEOUT = 60
@@ -69,7 +73,11 @@ class RemoteScreen:
         image = Image.open(io.BytesIO(r.content)).convert("RGB")
         # LVGL's picture is before the display's rotation; the host's is after.
         # From the knob itself: the fake HA may not be connected (no_ha).
-        rotation = str(self.device.export_settings()["settings"].get("screen_rotation", "0")).rstrip("°")
+        rotation = str(
+            self.device.export_settings()["settings"].get(
+                "screen_rotation", "0"
+            )
+        ).rstrip("°")
         if rotation in ("90", "180", "270"):
             image = image.rotate(-int(rotation), expand=True)
         assert image.size == SCREEN, image.size
@@ -79,7 +87,8 @@ class RemoteScreen:
     def _send(self, action: str, **data: object) -> None:
         client = self.device.client or self.device.log_client
         asyncio.get_running_loop().create_task(
-            client.execute_service(self.device.services_any[action], data))
+            client.execute_service(self.device.services_any[action], data)
+        )
 
     def move(self, x: int, y: int) -> None:
         self._send("test_touch_move", x=x, y=y)
@@ -103,8 +112,16 @@ class _Running:
 
 
 class RealDevice(Device):
-    def __init__(self, http: str, api_host: str, api_port: int, key: str,
-                 defaults: dict, log_path: Path) -> None:
+
+    def __init__(
+        self,
+        http: str,
+        api_host: str,
+        api_port: int,
+        key: str,
+        defaults: dict,
+        log_path: Path,
+    ) -> None:
         super().__init__(None, None, None, log_path)
         self.x = RemoteScreen(self)
         self.http = http.rstrip("/")
@@ -116,8 +133,13 @@ class RealDevice(Device):
         self._restarted = asyncio.Event()
 
     def _api_client(self) -> APIClient:
-        return APIClient(self.api_host, self.api_port, None, noise_psk=self.key,
-                         client_info=TEST_CLIENT)
+        return APIClient(
+            self.api_host,
+            self.api_port,
+            None,
+            noise_psk=self.key,
+            client_info=TEST_CLIENT,
+        )
 
     # -- the log connection, which also tells us when the knob restarts
 
@@ -139,7 +161,11 @@ class RealDevice(Device):
         log = self.log_path.open("a")
 
         def on_log(msg: object) -> None:
-            text = msg.message.decode(errors="replace") if isinstance(msg.message, bytes) else msg.message
+            text = (
+                msg.message.decode(errors="replace")
+                if isinstance(msg.message, bytes)
+                else msg.message
+            )
             log.write(re.sub(r"\x1b\[[0-9;]*m", "", text) + "\n")
             log.flush()
 
@@ -207,7 +233,9 @@ class RealDevice(Device):
 
     async def wait_for_restart(self, timeout: float = 10) -> None:
         """Wait for the knob to restart itself, then connect again."""
-        await wait_for(lambda: self._restarted.is_set(), timeout, "the knob to restart")
+        await wait_for(
+            lambda: self._restarted.is_set(), timeout, "the knob to restart"
+        )
         await self.shutdown_ha()
         self.log_client = None
         await self._connect_log()
@@ -220,31 +248,51 @@ class RealDevice(Device):
         if action == "test_export_settings":
             return self.export_settings()
         if action == "test_import_settings":
-            return http("POST", f"{self.http}/settings.json", data=data["settings"].encode(),
-                        headers={"Content-Type": "application/json"}).json()
+            return http(
+                "POST",
+                f"{self.http}/settings.json",
+                data=data["settings"].encode(),
+                headers={"Content-Type": "application/json"},
+            ).json()
         return await super().call_for_response(action, **data)
 
     def export_settings(self) -> dict:
         return http("GET", f"{self.http}/settings.json").json()
 
     def import_settings(self, document: dict) -> dict:
-        return http("POST", f"{self.http}/settings.json", data=json.dumps(document),
-                    headers={"Content-Type": "application/json"}).json()
+        return http(
+            "POST",
+            f"{self.http}/settings.json",
+            data=json.dumps(document),
+            headers={"Content-Type": "application/json"},
+        ).json()
 
 
-async def knob_action(api_host: str, api_port: int, key: str, name: str) -> object:
+async def knob_action(
+    api_host: str, api_port: int, key: str, name: str
+) -> object:
     """Call one of the knob's dev actions that respond (test_hold, test_recover,
     test_state) on a connection of its own; returns its JSON, if any."""
-    client = APIClient(api_host, api_port, None, noise_psk=key, client_info=TEST_CLIENT)
+    client = APIClient(
+        api_host, api_port, None, noise_psk=key, client_info=TEST_CLIENT
+    )
     await client.connect(login=True)
     try:
         _, services = await client.list_entities_services()
         action = next((s for s in services if s.name == name), None)
         if action is None:
-            raise pytest.UsageError(f"the knob has no {name} action: flash a *.dev.yaml build")
-        response = await client.execute_service(action, {}, return_response=True)
+            raise pytest.UsageError(
+                f"the knob has no {name} action: flash a *.dev.yaml build"
+            )
+        response = await client.execute_service(
+            action, {}, return_response=True
+        )
         assert response is not None and response.success, response
-        return json.loads(response.response_data) if response.response_data else None
+        return (
+            json.loads(response.response_data)
+            if response.response_data
+            else None
+        )
     finally:
         await client.disconnect()
 

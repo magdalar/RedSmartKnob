@@ -241,67 +241,71 @@ script:
 
           // Helper functions to keep the math clean
           auto clamp = [](float val) -> int {
-              if (val > 255) return 255;
-              if (val < 0) return 0;
-              return (int)val;
+            if (val > 255) return 255;
+            if (val < 0) return 0;
+            return (int)val;
           };
           auto rgb = [&](float red, float green, float blue) -> uint32_t {
-              return (clamp(red) << 16) | (clamp(green) << 8) | clamp(blue);
+            return (clamp(red) << 16) | (clamp(green) << 8) | clamp(blue);
           };
 
           // The base accent color
-          id(palette_accent) = rgb(r*255, g*255, b*255);
+          id(palette_accent) = rgb(r * 255, g * 255, b * 255);
 
           // Calculate text color specifically for resting ON the accent color ---
-          // We use a strict 0.5 threshold here to guarantee contrast on the button itself
+          // We use a strict 0.5 threshold here to guarantee contrast on the button
+          // itself
           if (luminance > 0.5) {
-              // The accent is bright. Use a dark, slightly tinted font.
-              id(palette_font_on_accent) = rgb(r*20 + 20, g*20 + 20, b*20 + 20);
+            // The accent is bright. Use a dark, slightly tinted font.
+            id(palette_font_on_accent) = rgb(r * 20 + 20, g * 20 + 20, b * 20 + 20);
           } else {
-              // The accent is dark. Use a bright, slightly tinted off-white font.
-              id(palette_font_on_accent) = rgb(r*10 + 240, g*10 + 240, b*10 + 240);
+            // The accent is dark. Use a bright, slightly tinted off-white font.
+            id(palette_font_on_accent) = rgb(r * 10 + 240, g * 10 + 240, b * 10 + 240);
           }
 
           // Branch based on whether the chosen color is Light or Dark
           if (luminance > 0.6) {
-              // --- LIGHT THEME (White Background) ---
-              id(palette_bg) = 0xFFFFFF;
+            // --- LIGHT THEME (White Background) ---
+            id(palette_bg) = 0xFFFFFF;
 
-              // Dark gray fonts, slightly tinted by the accent color
-              id(palette_font) = rgb(r*15 + 15, g*15 + 15, b*15 + 15);
-              // Dark enough for 4.5:1 on the caption bands over a black cover.
-              id(palette_font2) = rgb(r*20 + 30, g*20 + 30, b*20 + 30);
+            // Dark gray fonts, slightly tinted by the accent color
+            id(palette_font) = rgb(r * 15 + 15, g * 15 + 15, b * 15 + 15);
+            // Dark enough for 4.5:1 on the caption bands over a black cover.
+            id(palette_font2) = rgb(r * 20 + 30, g * 20 + 30, b * 20 + 30);
 
-              // Secondary accent is always darker in light mode
-              id(palette_accent_dark) = rgb(r*150, g*150, b*150);
+            // Secondary accent is always darker in light mode
+            id(palette_accent_dark) = rgb(r * 150, g * 150, b * 150);
 
-              // A pale tint keeps the page light behind the dark fonts; the
-              // darker accent made it as dark as the text (about 2.4:1).
-              id(palette_page_tint) = rgb(r*60 + 195, g*60 + 195, b*60 + 195);
+            // A pale tint keeps the page light behind the dark fonts; the
+            // darker accent made it as dark as the text (about 2.4:1).
+            id(palette_page_tint) = rgb(r * 60 + 195, g * 60 + 195, b * 60 + 195);
 
-              id(palette_warning) = 0xD64545;
-              id(palette_success) = 0x27AE60; // Clean, readable green for white backgrounds
+            id(palette_warning) = 0xD64545;
+            id(palette_success) =
+                0x27AE60;  // Clean, readable green for white backgrounds
           } else {
-              // --- DARK THEME (Black Background) ---
-              id(palette_bg) = 0x000000;
+            // --- DARK THEME (Black Background) ---
+            id(palette_bg) = 0x000000;
 
-              // Off-white fonts, slightly tinted by the accent color
-              id(palette_font) = rgb(r*15 + 240, g*15 + 240, b*15 + 240);
-              // Light enough for 4.5:1 on the caption bands over a white cover.
-              id(palette_font2) = rgb(r*25 + 220, g*25 + 220, b*25 + 220);
+            // Off-white fonts, slightly tinted by the accent color
+            id(palette_font) = rgb(r * 15 + 240, g * 15 + 240, b * 15 + 240);
+            // Light enough for 4.5:1 on the caption bands over a white cover.
+            id(palette_font2) = rgb(r * 25 + 220, g * 25 + 220, b * 25 + 220);
 
-              // Secondary accent logic:
-              // If they picked a VERY dark color, lighten it so it doesn't turn black.
-              // Otherwise, darken it.
-              if (luminance < 0.2) {
-                  id(palette_accent_dark) = rgb(r*255 + (1-r)*80, g*255 + (1-g)*80, b*255 + (1-b)*80);
-              } else {
-                  id(palette_accent_dark) = rgb(r*120, g*120, b*120);
-              }
-              id(palette_page_tint) = id(palette_accent_dark);
+            // Secondary accent logic:
+            // If they picked a VERY dark color, lighten it so it doesn't turn black.
+            // Otherwise, darken it.
+            if (luminance < 0.2) {
+              id(palette_accent_dark) =
+                  rgb(r * 255 + (1 - r) * 80, g * 255 + (1 - g) * 80,
+                      b * 255 + (1 - b) * 80);
+            } else {
+              id(palette_accent_dark) = rgb(r * 120, g * 120, b * 120);
+            }
+            id(palette_page_tint) = id(palette_accent_dark);
 
-              id(palette_warning) = 0xEB5757;
-              id(palette_success) = 0x6FCF97;
+            id(palette_warning) = 0xEB5757;
+            id(palette_success) = 0x6FCF97;
           }
 
       # 2. Apply to LVGL
