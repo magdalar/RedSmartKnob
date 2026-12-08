@@ -1,3 +1,12 @@
+# Every setting below, and every other entity with entity_category: config,
+# can be exported and imported as one JSON file (include/settings_transfer.h);
+# on devices with Wi-Fi, at http://<knob>/settings (wifi.yaml).
+esphome:
+  includes:
+    - include/settings_transfer.h
+
+json:
+
 number:
   - platform: template
     id: screen_timeout_seconds

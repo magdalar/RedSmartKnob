@@ -34,6 +34,22 @@ Once flashed, be sure to:
   - Enable "Allow the device to perform Home Assistant actions" from the ESPHome integration overview. [Screenshot](screenshots/homeassistant-perform-actions.png)
   - Configure the device in Home Assistant, to set the relevant entity ids. The device will reboot to enact the changes.
 
+### Saving and restoring settings
+
+Open `http://<device address>/settings` in a browser on the same network to
+download every setting (everything under Configuration in Home Assistant) as one
+JSON file, or to import such a file. Use it to keep a backup, to copy settings to
+another knob, or to keep them when switching between published and locally
+built firmware. Importing changes only the settings in the file that differ. It
+lists what it skipped: settings this firmware doesn't have, values that no longer
+fit (say, a select option that's gone), and settings the file doesn't have, which
+keep their current values. Settings renamed since the file was made are still
+imported. A changed entity setting reboots the knob, as when you change it in
+Home Assistant.
+
+The page has no password: anyone on your network can change the settings. The
+knob refuses requests made by other web sites, so a page you visit can't.
+
 NOTE: If using TTS announcements, remember to use the Music Assistant `media_player` entity within Home Assistant, rather than the device directly. MA will handle the audio stream format mismatches much more gracefully.
 
 ## Supported Devices
@@ -137,6 +153,22 @@ python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
 scripts/test.sh                                   # under a minute once built
 ESPHOME_VERSION=2026.12.0 scripts/test.sh --devices  # try a new ESPHome release
 ```
+
+### Settings files
+
+The settings file (see "Saving and restoring settings") covers every entity
+with `entity_category: config`, so a new setting needs nothing more. When you
+rename a setting or a select option, add the old and new names to
+`renamed_settings()` or `renamed_options()` in
+[`settings_transfer.h`](RedSmartKnob/include/settings_transfer.h), so files saved
+before the rename still import.
+
+Change the file's `version` sparingly. Firmware refuses files with a higher
+version, so raising it cuts off every older firmware. Raise it only for a
+semantic incompatibility that older firmware would get wrong, such as a value
+whose type or units change under the same name. Adding or removing a setting,
+renaming one (with the tables above), or changing a select's options or a
+number's range doesn't need a new version: import already reports those.
 
 ### Firmware site (CI)
 
