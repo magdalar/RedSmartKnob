@@ -513,9 +513,9 @@ script:
             const int end = lroundf(centre + span / 2 - ${menu_segment_gap} / 2.0f);
             lv_arc_set_bg_angles(segments[i], (start + 360) % 360, (end + 360) % 360);
             const bool on = (i == selected);
+            // The runtime theme's palette (compute_and_apply_theme).
             lv_obj_set_style_arc_color(
-                segments[i],
-                lv_color_hex(on ? ${theme_accent_color} : ${theme_bg_color}),
+                segments[i], lv_color_hex(on ? id(palette_accent) : id(palette_bg)),
                 LV_PART_MAIN);
             lv_obj_set_style_arc_opa(segments[i], on ? LV_OPA_COVER : LV_OPA_60,
                                      LV_PART_MAIN);
@@ -523,6 +523,10 @@ script:
 
             const float rad = centre * M_PI / 180.0f;
             lv_label_set_text(icons[i], lookup(items[i]).icon);
+            lv_obj_set_style_text_color(
+                icons[i],
+                lv_color_hex(on ? id(palette_font_on_accent) : id(palette_font)),
+                LV_PART_MAIN);
             lv_obj_align(icons[i], LV_ALIGN_CENTER, lroundf(icon_radius * cosf(rad)),
                          lroundf(icon_radius * sinf(rad)));
             lv_obj_clear_flag(icons[i], LV_OBJ_FLAG_HIDDEN);
