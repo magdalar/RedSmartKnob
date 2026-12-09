@@ -244,6 +244,13 @@ Things worth knowing:
   other text setting a test needs to survive a restart there. The devices
   aren't affected.
 
+## C++ unit tests
+
+`tests/cpp/*_test.cpp` test the helpers in `RedSmartKnob/include/` on their
+own, where the host tests can't easily reach every case (like the timestamp
+parser in `media_position.h`). `scripts/test.sh` builds each with `g++` and
+runs it; a test is a plain program that exits non-zero on a failure.
+
 ## TODO
 
 - Find a test harness for sendspin mode. ESPHome's sendspin components are

@@ -100,6 +100,21 @@ if [ "$devices" -eq 1 ]; then
   done
 fi
 
+echo "== C++ unit tests"
+# Plain programs over RedSmartKnob/include/, no test framework yet.
+bin="$(mktemp -d)"
+for test in tests/cpp/*_test.cpp; do
+  exe="$bin/$(basename "$test" .cpp)"
+  if g++ -std=c++20 -Wall -Wextra -Werror -I RedSmartKnob/include \
+    "$test" -o "$exe" && "$exe"; then
+    echo "ok    $test"
+  else
+    echo "FAIL  $test"
+    failed+=("$test")
+  fi
+done
+rm -rf "${bin:?}"
+
 echo "== compile host"
 cache="$(esphome --cache-dir)"
 mkdir -p "$cache" "$(dirname "$firmware")"

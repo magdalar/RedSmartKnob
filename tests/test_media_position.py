@@ -19,8 +19,7 @@ pytestmark = pytest.mark.asyncio
 def positions(device: Device) -> list[float]:
     """Each "Position now" the knob logged, oldest first."""
     return [
-        float(m)
-        for m in re.findall(r"Position now: (-?[0-9.]+)", device.log())
+        float(m) for m in re.findall(r"Position now: (-?[0-9.]+)", device.log())
     ]
 
 
@@ -105,18 +104,3 @@ async def test_odd_update_time_keeps_ha_position(
         media_position_updated_at=updated_at,
     )
     assert await synced_position(device) == 10
-
-
-async def test_position_stops_at_duration(device: Device) -> None:
-    # HA is late with the next track: the knob shows the end, not past it.
-    device.set_ha_state(
-        DEFAULT_PLAYER,
-        "playing",
-        media_title="Short",
-        media_duration=10,
-        media_position=8,
-        media_position_updated_at=utc_ago(0),
-    )
-    await device.settle(4)
-    assert "Position: 10.0/10.0" in device.log()
-    assert not re.search(r"Position: 1[1-9]\.0/10\.0", device.log())

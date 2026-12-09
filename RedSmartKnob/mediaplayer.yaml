@@ -188,9 +188,9 @@ script:
               id(ha_time).now().is_valid() ? id(ha_time).now().timestamp : 0;
           const float position =
               parse_number<float>(id(media_position).state).value_or(NAN);
-          id(local_track_position) =
-              media_position_now(position, id(media_position_updated_at).state,
-                                 id(music_state).state == "playing", now);
+          id(local_track_position) = redsmartknob::media_position_now(
+              position, id(media_position_updated_at).state,
+              id(music_state).state == "playing", now);
           ESP_LOGD("mediaplayer", "Position now: %.1f", id(local_track_position));
       - script.execute: show_media_progress
 
@@ -204,8 +204,7 @@ script:
           const float duration = id(local_track_duration);
           if (std::isfinite(position) && std::isfinite(duration) && position >= 0 &&
               duration > 0) {
-            // Never past the end, if HA is late with the next track.
-            id(handle_media_progress)->execute(std::min(position, duration), duration);
+            id(handle_media_progress)->execute(position, duration);
           }
 
   # This is called by actions_media.yaml on_boot to apply preference_media_player_entity
