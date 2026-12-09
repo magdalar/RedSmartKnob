@@ -568,6 +568,12 @@ script:
           condition:
             lambda: 'return index >= 0 && index < (int) id(menu_items).size();'
           then:
+            # Show the tapped item selected for a moment, so the tap visibly
+            # lands, before the menu goes.
+            - lambda: "id(menu_selected) = index;"
+            - script.execute: menu_render
+            - script.execute: haptic_pulse
+            - delay: ${menu_press_ms}
             - script.execute:
                 id: navigate_to_animated
                 target: !lambda 'return id(menu_items)[index];'

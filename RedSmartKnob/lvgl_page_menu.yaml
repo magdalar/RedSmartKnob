@@ -24,6 +24,7 @@ substitutions:
   menu_ring_width: "56"
   menu_segment_gap: "4"     # degrees between segments
   menu_tap_slop: "20"       # px a tap may move and still count as one
+  menu_press_ms: "200ms"    # how long a tapped item shows before the menu goes
 
 globals:
   # Where the last press on the menu started (see on_click).
