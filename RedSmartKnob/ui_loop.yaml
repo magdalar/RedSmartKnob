@@ -534,13 +534,19 @@ script:
             const int end = lroundf(centre + span / 2 - ${menu_segment_gap} / 2.0f);
             lv_arc_set_bg_angles(segments[i], (start + 360) % 360, (end + 360) % 360);
             const bool on = (i == selected);
-            // The runtime theme's palette (compute_and_apply_theme).
-            lv_obj_set_style_arc_color(
-                segments[i],
-                lv_color_hex(on ? id(palette_accent) : id(palette_accent_dark)),
+            // The runtime theme's palette (compute_and_apply_theme). In a dark
+            // theme the page is dark too, so the other segments go darker
+            // still (the background colour, mostly opaque) to stand apart
+            // from it; in a light theme, the darker accent.
+            const bool dark_theme = id(palette_bg) == 0x000000;
+            const uint32_t other =
+                dark_theme ? id(palette_bg) : id(palette_accent_dark);
+            lv_obj_set_style_arc_color(segments[i],
+                                       lv_color_hex(on ? id(palette_accent) : other),
+                                       LV_PART_MAIN);
+            lv_obj_set_style_arc_opa(
+                segments[i], on ? LV_OPA_COVER : (dark_theme ? LV_OPA_70 : LV_OPA_60),
                 LV_PART_MAIN);
-            lv_obj_set_style_arc_opa(segments[i], on ? LV_OPA_COVER : LV_OPA_60,
-                                     LV_PART_MAIN);
             lv_obj_clear_flag(segments[i], LV_OBJ_FLAG_HIDDEN);
 
             const float rad = centre * M_PI / 180.0f;
