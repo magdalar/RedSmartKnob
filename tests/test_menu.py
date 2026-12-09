@@ -198,14 +198,27 @@ async def test_closing_knob_menu_keeps_new_page(
 async def test_side_swipe_brings_menu_up_briefly(device: Device) -> None:
     await device.settle(1)
     await device.swipe(*SWIPE_LEFT)
-    await device.wait_for_state("currently_active_popup", "menu")
-    assert device.state_of("menu_selection") == "media"
+    # It may already be gone by the time a knob's state arrives: wait for
+    # what it showed.
+    await device.wait_for_state("menu_selection", "media")
     assert device.state_of("current_page") == "media"
-    # A second swipe while it's up steps on, as the knob does.
+    await device.wait_for_state("currently_active_popup", "none", timeout=2)
+    assert device.state_of("current_page") == "media"
+
+
+@pytest.mark.host_only(
+    "over the network a second swipe can't land within menu_peek_swipe_ms"
+)
+async def test_side_swipes_step_on_while_menu_is_up(device: Device) -> None:
+    await device.settle(1)
     await device.swipe(*SWIPE_LEFT)
+    await device.wait_for_state("currently_active_popup", "menu")
+    # A second swipe while it's up steps on, as the knob does. Quick ones, to
+    # land within menu_peek_swipe_ms.
+    await device.swipe(*SWIPE_LEFT, duration=0.15)
     await device.wait_for_state("menu_selection", "playlists")
     assert device.state_of("current_page") == "playlists"
-    await device.swipe(*SWIPE_RIGHT)
+    await device.swipe(*SWIPE_RIGHT, duration=0.15)
     await device.wait_for_state("menu_selection", "media")
     await device.wait_for_state("currently_active_popup", "none", timeout=2)
     assert device.state_of("current_page") == "media"
