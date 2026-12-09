@@ -490,6 +490,27 @@ script:
             return unknown;
           };
 
+          // The selected item's icon: the font or the background colour,
+          // whichever contrasts more with the accent (WCAG luminance; the
+          // theme's own on-accent colour can fall below 3:1 on bright accents).
+          auto luminance = [](uint32_t c) {
+            auto channel = [](uint32_t v) {
+              const float s = v / 255.0f;
+              return s <= 0.04045f ? s / 12.92f : powf((s + 0.055f) / 1.055f, 2.4f);
+            };
+            return 0.2126f * channel((c >> 16) & 0xFF) +
+                   0.7152f * channel((c >> 8) & 0xFF) + 0.0722f * channel(c & 0xFF);
+          };
+          auto contrast = [&](uint32_t a, uint32_t b) {
+            const float la = luminance(a), lb = luminance(b);
+            return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
+          };
+          const uint32_t on_accent =
+              contrast(id(palette_font), id(palette_accent)) >=
+                      contrast(id(palette_bg), id(palette_accent))
+                  ? id(palette_font)
+                  : id(palette_bg);
+
           lv_obj_t* segments[] = {id(menu_seg_0), id(menu_seg_1), id(menu_seg_2),
                                   id(menu_seg_3), id(menu_seg_4), id(menu_seg_5)};
           lv_obj_t* icons[] = {id(menu_icon_0), id(menu_icon_1), id(menu_icon_2),
@@ -524,10 +545,9 @@ script:
 
             const float rad = centre * M_PI / 180.0f;
             lv_label_set_text(icons[i], lookup(items[i]).icon);
-            lv_obj_set_style_text_color(
-                icons[i],
-                lv_color_hex(on ? id(palette_font_on_accent) : id(palette_font)),
-                LV_PART_MAIN);
+            lv_obj_set_style_text_color(icons[i],
+                                        lv_color_hex(on ? on_accent : id(palette_font)),
+                                        LV_PART_MAIN);
             lv_obj_align(icons[i], LV_ALIGN_CENTER, lroundf(icon_radius * cosf(rad)),
                          lroundf(icon_radius * sinf(rad)));
             lv_obj_clear_flag(icons[i], LV_OBJ_FLAG_HIDDEN);
