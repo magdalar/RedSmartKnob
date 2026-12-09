@@ -515,7 +515,8 @@ script:
             const bool on = (i == selected);
             // The runtime theme's palette (compute_and_apply_theme).
             lv_obj_set_style_arc_color(
-                segments[i], lv_color_hex(on ? id(palette_accent) : id(palette_bg)),
+                segments[i],
+                lv_color_hex(on ? id(palette_accent) : id(palette_accent_dark)),
                 LV_PART_MAIN);
             lv_obj_set_style_arc_opa(segments[i], on ? LV_OPA_COVER : LV_OPA_60,
                                      LV_PART_MAIN);
