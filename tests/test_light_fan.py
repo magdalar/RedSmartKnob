@@ -314,3 +314,26 @@ async def test_fan_follows_external_changes(device: Device) -> None:
         and not arc_lit(device, "fan", 20),
         "the fan off",
     )
+
+
+@pytest.mark.parametrize(
+    ("side", "end", "page"),
+    [("fan", (146, 180), "time"), ("light", (214, 180), "playlists")],
+)
+async def test_side_swipe_starting_on_an_arc_changes_page(
+    device: Device, side: str, end: tuple[int, int], page: str
+) -> None:
+    # The arcs run along the edges, where side swipes start: a swipe across
+    # an arc changes page and leaves the light and fan alone.
+    device.add_ha_entity(FakeLight(DEFAULT_LIGHT, on=False))
+    device.add_ha_entity(FakeFan(DEFAULT_FAN, on=False))
+    await open_light_fan_page(device)
+    await device.swipe(arc_point(side, 50), end)
+    await device.wait_for_state("current_page", page)
+    await device.settle(0.5)
+    called = [
+        a.service
+        for a in device.actions
+        if a.service.startswith(("light.", "fan."))
+    ]
+    assert not called, called
