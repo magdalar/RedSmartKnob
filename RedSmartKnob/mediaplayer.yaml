@@ -1,3 +1,8 @@
+esphome:
+  includes:
+    # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
+    - include/media_position.h
+
 globals:
   - id: local_track_position
     type: float
@@ -102,6 +107,33 @@ text_sensor:
                 id: handle_media_album_url
                 url: !lambda 'return x;'
 
+  # media_position will only get updated on track start, seek or pause. A text
+  # sensor, not a sensor, so that it's subscribed just before
+  # media_position_updated_at: ESPHome subscribes each kind of sensor in turn,
+  # and in list order within one.
+  - platform: homeassistant
+    id: media_position
+    entity_id: $mediaplayer
+    attribute: media_position
+    internal: true
+    on_value:
+      - lambda: |-
+          ESP_LOGD("mediaplayer", "Position sync: %s", x.c_str());
+      - script.execute: sync_media_position
+
+  # Changes each time HA reports a position, as at every track start, even
+  # when media_position itself doesn't. Listed after media_position, so when
+  # both change HA sends it second, and the sync sees both new values.
+  - platform: homeassistant
+    id: media_position_updated_at
+    entity_id: $mediaplayer
+    attribute: media_position_updated_at
+    internal: true
+    on_value:
+      - lambda: |-
+          ESP_LOGD("mediaplayer", "Position updated at: %s", x.c_str());
+      - script.execute: sync_media_position
+
 binary_sensor:
   - platform: homeassistant
     id: media_is_muted
@@ -132,18 +164,6 @@ sensor:
             - lambda: |-
                 id(handle_media_volume_changed)->execute(x);
 
-  # media_position will only get updated on track start, seek or pause.
-  - platform: homeassistant
-    id: media_position
-    entity_id: $mediaplayer
-    attribute: media_position
-    internal: true
-    on_value:
-      - lambda: |-
-          ESP_LOGD("mediaplayer", "Position sync: %.1f", x);
-          id(local_track_position) = x;
-      - script.execute: show_media_progress
-
   # Add media duration sensor for better seeking
   - platform: homeassistant
     id: media_duration
@@ -157,6 +177,23 @@ sensor:
       - script.execute: show_media_progress
 
 script:
+  # Set the counted position from HA's: media_position, plus the time played
+  # since media_position_updated_at. Runs on both: HA only sends an attribute
+  # when it changes, and a track that starts at 0 like the one before gets a
+  # new media_position_updated_at but no new media_position.
+  - id: sync_media_position
+    then:
+      - lambda: |-
+          const time_t now =
+              id(ha_time).now().is_valid() ? id(ha_time).now().timestamp : 0;
+          const float position =
+              parse_number<float>(id(media_position).state).value_or(NAN);
+          id(local_track_position) =
+              media_position_now(position, id(media_position_updated_at).state,
+                                 id(music_state).state == "playing", now);
+          ESP_LOGD("mediaplayer", "Position now: %.1f", id(local_track_position));
+      - script.execute: show_media_progress
+
   # Show the counted position, if it and the duration make sense. Runs on every
   # position or duration from HA, so a paused track shows its place too, not
   # only a playing one (the 1s interval below).
@@ -167,7 +204,8 @@ script:
           const float duration = id(local_track_duration);
           if (std::isfinite(position) && std::isfinite(duration) && position >= 0 &&
               duration > 0) {
-            id(handle_media_progress)->execute(position, duration);
+            // Never past the end, if HA is late with the next track.
+            id(handle_media_progress)->execute(std::min(position, duration), duration);
           }
 
   # This is called by actions_media.yaml on_boot to apply preference_media_player_entity
@@ -190,6 +228,7 @@ script:
         id(media_is_muted)->set_entity_id(new_entity.c_str());
         id(media_player_volume)->set_entity_id(new_entity.c_str());
         id(media_position)->set_entity_id(new_entity.c_str());
+        id(media_position_updated_at)->set_entity_id(new_entity.c_str());
         id(media_duration)->set_entity_id(new_entity.c_str());
 
   - id: set_media_volume
