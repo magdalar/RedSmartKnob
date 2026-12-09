@@ -64,6 +64,13 @@ select:
       - text_sensor.template.publish:
           id: public_active_popup
           state: !lambda 'return x;'
+      # The status icons sit where the arc menu's bottom segment is.
+      - lambda: |-
+          if (id(top_status_icon_tray) == nullptr) return;  // before LVGL's setup
+          if (x == "menu")
+            lv_obj_add_flag(id(top_status_icon_tray), LV_OBJ_FLAG_HIDDEN);
+          else
+            lv_obj_clear_flag(id(top_status_icon_tray), LV_OBJ_FLAG_HIDDEN);
 
 text_sensor:
   # A read-only copy of the current_page_enum, published to HA.

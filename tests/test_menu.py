@@ -107,6 +107,16 @@ async def test_tap_light_fan_segment(device: Device) -> None:
     await device.wait_for_state("current_page", "light_fan")
 
 
+async def test_tap_bottom_segment_at_the_edge(device: Device) -> None:
+    # The status icons sit at the bottom edge, over the four-item ring's
+    # bottom segment (Playlists); they must not take the tap.
+    await device.settle(1)
+    await enable_light_fan_page(device)
+    await open_menu(device)
+    await device.tap(180, 348)
+    await device.wait_for_state("current_page", "playlists")
+
+
 @pytest.mark.parametrize("swipe", ["up", "down", "left", "right"])
 async def test_swipe_closes_menu(device: Device, swipe: str) -> None:
     await device.settle(1)
