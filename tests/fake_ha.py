@@ -16,6 +16,7 @@ import ast
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from dataclasses import field
+import datetime
 import json
 import math
 import time
@@ -43,6 +44,10 @@ def ha_format(value: object) -> str | None:
     if isinstance(value, (list, tuple)):
         return str(tuple(value))
     return str(value)
+
+
+def _utc_now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
 
 
 def _as_bool(value: object) -> bool:
@@ -116,7 +121,9 @@ class FakeMediaPlayer(FakeEntity):
     """A Music Assistant player with a queue of tracks.
 
     Like MA, it reports `media_position` only when playback starts, pauses,
-    changes track or seeks; between those the firmware counts on its own.
+    changes track or seeks, each time with a new `media_position_updated_at`
+    (wall-clock UTC, a datetime as in HA); between those the firmware counts on
+    its own.
     `clock` (seconds, monotonic) can be replaced to make positions predictable.
     """
 
@@ -142,6 +149,7 @@ class FakeMediaPlayer(FakeEntity):
         self.clock = clock
         self._position = position
         self._since = clock()  # when _position was last reported
+        self.updated_at = _utc_now()  # the same, as HA shows it
         self.playlists_played: list[str] = []
 
     @property
@@ -158,6 +166,7 @@ class FakeMediaPlayer(FakeEntity):
     def _report_position(self, position: float | None = None) -> None:
         self._position = self.position if position is None else position
         self._since = self.clock()
+        self.updated_at = _utc_now()
 
     @property
     def state(self) -> str:
@@ -180,6 +189,7 @@ class FakeMediaPlayer(FakeEntity):
                 media_album_name=track.album,
                 media_duration=track.duration,
                 media_position=round(self._position),
+                media_position_updated_at=self.updated_at,
                 entity_picture=track.picture,
             )
         return attrs
