@@ -11,6 +11,8 @@ substitutions:
   # How long the arc menu stays up, showing where you are, after the last knob
   # turn or side swipe that changed page.
   menu_peek_ms: "700"
+  # The same after a side swipe: shorter, as the swipe itself shows the move.
+  menu_peek_swipe_ms: "400"
   # The shortest "Screen timeout delay" the setting allows, in seconds. The
   # host test build lowers it.
   screen_timeout_secs_min: "10"

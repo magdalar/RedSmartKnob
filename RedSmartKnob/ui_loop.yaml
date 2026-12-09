@@ -22,6 +22,11 @@ globals:
   - id: menu_peek
     type: bool
     initial_value: 'false'
+  # How long that menu stays after the last step: menu_peek_ms for the knob,
+  # menu_peek_swipe_ms for side swipes.
+  - id: menu_peek_delay_ms
+    type: int
+    initial_value: ${menu_peek_ms}
 
 esphome:
   on_boot:
@@ -315,6 +320,7 @@ script:
                 condition:
                   lambda: 'return id(active_popup_enum).current_option() == "menu";'
                 then:
+                  - lambda: "id(menu_peek_delay_ms) = ${menu_peek_ms};"
                   - script.execute:
                       id: menu_move
                       delta: !lambda 'return delta;'
@@ -394,6 +400,8 @@ script:
               (it != items.end()) ? std::distance(items.begin(), it) : 0;
           id(menu_selected) = ((current + delta) % n + n) % n;
           id(menu_peek) = true;
+          id(menu_peek_delay_ms) =
+              direction == "FADE" ? ${menu_peek_ms} : ${menu_peek_swipe_ms};
       - select.set:
           id: current_page_enum
           option: !lambda 'return id(menu_items)[id(menu_selected)];'
@@ -548,11 +556,11 @@ script:
       - script.execute: reset_idle_timer
 
   # Close the menu a page step brought up once the knob and swipes have been
-  # still for menu_peek_ms.
+  # still for menu_peek_delay_ms.
   - id: menu_peek_timer
     mode: restart
     then:
-      - delay: ${menu_peek_ms}ms
+      - delay: !lambda "return id(menu_peek_delay_ms);"
       - if:
           condition:
             lambda: 'return id(menu_peek) && id(active_popup_enum).current_option() == "menu";'

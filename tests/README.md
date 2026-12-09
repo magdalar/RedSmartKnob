@@ -225,7 +225,8 @@ Things worth knowing:
   does the same (`fake_ha.ha_format`).
 - `test_knob_left` and a swipe left move forward through the pages (time,
   media, playlists, and light/fan when enabled); `test_knob_right` and a swipe
-  right move back. Each also brings up the arc menu for `menu_peek_ms`, so
+  right move back. Each also brings up the arc menu for `menu_peek_ms` (knob)
+  or `menu_peek_swipe_ms` (swipe), so
   wait for `currently_active_popup` to be `none` before the next touch
   (`Device.knob_to_page()` does). While it's up, further turns and side swipes
   keep changing page.

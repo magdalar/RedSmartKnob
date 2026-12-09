@@ -7,7 +7,8 @@
 #
 # A knob turn or side swipe on a page also brings it up briefly (page_step in
 # ui_loop.yaml) to show where you are; then further turns and side swipes
-# keep changing page, and it closes itself after menu_peek_ms. The scripts behind it (show_menu_popup,
+# keep changing page, and it closes itself after menu_peek_ms (menu_peek_swipe_ms
+# after a swipe). The scripts behind it (show_menu_popup,
 # menu_render, menu_move, menu_choose) are in ui_loop.yaml.
 #
 # The widgets are fixed slots (menu_seg_N / menu_icon_N, up to
@@ -78,6 +79,7 @@ lvgl:
               lambda: 'return id(menu_peek);'
             then:
               - script.execute: haptic_pulse
+              - lambda: "id(menu_peek_delay_ms) = ${menu_peek_swipe_ms};"
               - script.execute:
                   id: menu_move
                   delta: 1
@@ -91,6 +93,7 @@ lvgl:
               lambda: 'return id(menu_peek);'
             then:
               - script.execute: haptic_pulse
+              - lambda: "id(menu_peek_delay_ms) = ${menu_peek_swipe_ms};"
               - script.execute:
                   id: menu_move
                   delta: -1
