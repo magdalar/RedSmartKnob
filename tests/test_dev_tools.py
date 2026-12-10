@@ -45,6 +45,28 @@ async def test_injected_swipe_changes_page(device: Device) -> None:
     await device.wait_for_state("current_page", "media")
 
 
+async def test_injected_swipes_land_within_the_menu(device: Device) -> None:
+    # test_touch_swipes times them on the device: the second lands while the
+    # menu the first brought up is still there, and steps on.
+    await device.settle(1)
+    await device.call(
+        "test_touch_swipes",
+        x0=[270, 270],
+        y0=[180, 180],
+        x1=[90, 90],
+        y1=[180, 180],
+        duration_ms=150,
+        gap_ms=100,
+    )
+    await device.wait_for_state("current_page", "playlists")
+    await device.wait_for_state("currently_active_popup", "none", timeout=3)
+    assert device.states_seen("currently_active_popup") == [
+        "none",
+        "menu",
+        "none",
+    ]
+
+
 async def stays_connected(client: APIClient) -> bool:
     try:
         await client.device_info()

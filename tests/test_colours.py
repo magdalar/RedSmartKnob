@@ -1,7 +1,11 @@
 """Theme colours: every view follows the accent, and text stays readable.
 
 A bright accent (perceived luminance over 0.6) gives a light theme, anything
-else a dark one (compute_and_apply_theme in RedSmartKnob/lvgl.yaml). The
+else a dark one (compute_and_apply_theme in RedSmartKnob/lvgl.yaml). Green is
+the awkward case: bright to the eye (WCAG), but just short of a light theme
+by the firmware's measure, so the dark theme's light text would be faint on
+the accent (about 1.4:1); the arc menu's selected icon has to pick the dark
+colour there. The
 goldens show each view in both, so a widget that doesn't follow shows up in
 review; the contrast check holds labels to WCAG's 4.5:1 (3:1 for the large
 date and titles), and the volume slider's filled part to 3:1 against the page
@@ -26,6 +30,7 @@ pytestmark = pytest.mark.asyncio
 THEMES = {
     "light": (1.0, 0.9, 0.5),  # a pale yellow
     "dark": (0.2, 0.3, 0.9),  # a deep blue
+    "green": (0.0, 1.0, 0.0),  # bright, in a dark theme
 }
 
 # Regions that change on their own: the date, clock and weather row; the
@@ -40,8 +45,8 @@ MASKS = {
     "help": (),
 }
 
-# Labels in large text, which WCAG holds to 3:1 rather than 4.5:1.
-LARGE = {"date", "title"}
+# Labels in large text, and icons, which WCAG holds to 3:1 rather than 4.5:1.
+LARGE = {"date", "title", "selected icon"}
 
 # Boxes that fit each label snugly (left, top, right, bottom).
 LABELS = {
@@ -67,7 +72,8 @@ LABELS = {
         "position": (135, 136, 225, 152),
         "volume": (136, 286, 222, 306),
     },
-    "menu": {},
+    # The menu opens on the time page: its icon, on the accent at the top.
+    "menu": {"selected icon": (164, 12, 196, 44)},
     "help": {"title": (124, 46, 236, 76), "row": (102, 170, 238, 192)},
 }
 
