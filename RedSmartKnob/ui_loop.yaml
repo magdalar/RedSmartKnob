@@ -4,10 +4,29 @@
 #   - add it to internal_navigate_to_animated
 #   - add it to current_page_enum
 #   - add it to rebuild_ui_pages
+#   - give it an icon and name in menu_render
 globals:
   - id: ui_pages
     type: std::vector<std::string>
     initial_value: '{"time", "media", "playlists", "light_fan"}'
+
+  # The arc menu popup's items (a copy of ui_pages when it opened) and the
+  # index of the selected one.
+  - id: menu_items
+    type: std::vector<std::string>
+  - id: menu_selected
+    type: int
+    initial_value: '0'
+  # Whether a page step (knob turn or side swipe; see page_step) brought the
+  # menu up, rather than a swipe down.
+  - id: menu_peek
+    type: bool
+    initial_value: 'false'
+  # How long that menu stays after the last step: menu_peek_ms for the knob,
+  # menu_peek_swipe_ms for side swipes.
+  - id: menu_peek_delay_ms
+    type: int
+    initial_value: ${menu_peek_ms}
 
 esphome:
   on_boot:
@@ -44,11 +63,19 @@ select:
     options:
       - "none"
       - "media_controls"
+      - "menu"
     initial_option: "none"
     on_value:
       - text_sensor.template.publish:
           id: public_active_popup
           state: !lambda 'return x;'
+      # The status icons sit where the arc menu's bottom segment is.
+      - lambda: |-
+          if (id(top_status_icon_tray) == nullptr) return;  // before LVGL's setup
+          if (x == "menu")
+            lv_obj_add_flag(id(top_status_icon_tray), LV_OBJ_FLAG_HIDDEN);
+          else
+            lv_obj_clear_flag(id(top_status_icon_tray), LV_OBJ_FLAG_HIDDEN);
 
 text_sensor:
   # A read-only copy of the current_page_enum, published to HA.
@@ -62,6 +89,13 @@ text_sensor:
     id: public_active_popup
     name: "Currently Active Popup"
     icon: "mdi:forum-outline"
+    entity_category: diagnostic
+
+  # The arc menu's selected item, while it's open.
+  - platform: template
+    id: public_menu_selection
+    name: "Menu Selection"
+    icon: "mdi:menu"
     entity_category: diagnostic
 
 script:
@@ -232,7 +266,11 @@ script:
             anim = LV_SCR_LOAD_ANIM_MOVE_TOP;
           } else if (direction == "DOWN") {
             anim = LV_SCR_LOAD_ANIM_MOVE_BOTTOM;
+          } else if (direction == "FADE" || direction == "FADE_OUT") {
+            anim = LV_SCR_LOAD_ANIM_FADE_IN;
           }
+          // The brief arc menu (page_step) clears faster than things arrive.
+          const uint32_t duration = (direction == "FADE_OUT") ? 100 : 150;
 
           // 2. Map the string target to your actual LVGL page IDs
           lv_obj_t* page_ptr = nullptr;
@@ -247,6 +285,8 @@ script:
           // Popups are also supported in internal_navigate_to_animated
           else if (target == "media_controls")
             page_ptr = id(page_media_controls).obj;
+          else if (target == "menu")
+            page_ptr = id(page_menu).obj;
           else
             ESP_LOGE("ui_loop", "Unknown navigate_to target: %s", target.c_str());
 
@@ -255,37 +295,62 @@ script:
             // Function args:
             // Target Page Pointer, Animation Type, Duration (ms), Delay (ms),
             // Auto-Delete (false)
-            lv_scr_load_anim(page_ptr, anim, 150, 0, false);
+            lv_scr_load_anim(page_ptr, anim, duration, 0, false);
           }
 
-  # The knob. A turn while the screen is off (or fading out) only wakes it;
-  # otherwise it navigates like any other input.
-  - id: knob_turn_left
+  # The knob (devices/*/device/rotary_knob.yaml): `delta` is +1 for the next
+  # page, -1 for the previous one. A turn while the screen is off (or fading
+  # out) only wakes it. On a page, it steps page (page_step). In a menu opened
+  # by a swipe down, it only moves the selection; in the menu a step brought
+  # up, it keeps stepping page. With another popup open, it closes the popup.
+  - id: knob_turn
+    parameters:
+      delta: int
     then:
+      - script.execute: haptic_pulse
       - if:
           condition:
             # Its target state: light.is_off looks at the output, which is
             # still on while the backlight fades out.
             lambda: 'return !id(back_light).remote_values.is_on();'
           then:
-            - script.execute: haptic_pulse
             - script.execute: reset_idle_timer
           else:
-            - script.execute: navigate_left
+            - if:
+                condition:
+                  lambda: 'return id(active_popup_enum).current_option() == "menu";'
+                then:
+                  - lambda: "id(menu_peek_delay_ms) = ${menu_peek_ms};"
+                  - script.execute:
+                      id: menu_move
+                      delta: !lambda 'return delta;'
+                else:
+                  - if:
+                      condition:
+                        lambda: 'return id(active_popup_enum).current_option() != "none";'
+                      then:
+                        - script.execute: hide_popups
+                      else:
+                        - script.execute:
+                            id: page_step
+                            delta: !lambda 'return delta;'
+                            direction: "FADE"
+
+  # One knob step each way, for the encoder (devices/*/device/rotary_knob.yaml)
+  # and the test_knob_* actions.
+  - id: knob_turn_left
+    then:
+      - script.execute:
+          id: knob_turn
+          delta: 1
 
   - id: knob_turn_right
     then:
-      - if:
-          condition:
-            # Its target state: light.is_off looks at the output, which is
-            # still on while the backlight fades out.
-            lambda: 'return !id(back_light).remote_values.is_on();'
-          then:
-            - script.execute: haptic_pulse
-            - script.execute: reset_idle_timer
-          else:
-            - script.execute: navigate_right
+      - script.execute:
+          id: knob_turn
+          delta: -1
 
+  # Page swipes (left: next, right: previous). With a popup open, they close it.
   - id: navigate_left
     then:
       - script.execute: haptic_pulse
@@ -297,20 +362,9 @@ script:
                 id: hide_popups
           else:
             - script.execute:
-                id: navigate_to_animated
+                id: page_step
+                delta: 1
                 direction: "LEFT"
-                target: !lambda |-
-                  const std::string& current = id(current_page_enum).current_option();
-                  // Grab the global array
-                  const std::vector<std::string>& pages = id(ui_pages);
-
-                  // Find current page index
-                  auto it = std::find(pages.begin(), pages.end(), current);
-                  int idx = (it != pages.end()) ? std::distance(pages.begin(), it) : 0;
-
-                  // Move Left (Next) and wrap around
-                  int next_idx = (idx + 1) % pages.size();
-                  return pages[next_idx];
 
   - id: navigate_right
     then:
@@ -323,20 +377,44 @@ script:
                 id: hide_popups
           else:
             - script.execute:
-                id: navigate_to_animated
+                id: page_step
+                delta: -1
                 direction: "RIGHT"
-                target: !lambda |-
-                  const std::string& current = id(current_page_enum).current_option();
-                  // Grab the global array
-                  const std::vector<std::string>& pages = id(ui_pages);
 
-                  // Find current page index
-                  auto it = std::find(pages.begin(), pages.end(), current);
-                  int idx = (it != pages.end()) ? std::distance(pages.begin(), it) : 0;
-
-                  // Move Right (Previous) and wrap around
-                  int prev_idx = (idx - 1 + pages.size()) % pages.size();
-                  return pages[prev_idx];
+  # Step `delta` pages from the current one and bring the arc menu up for
+  # menu_peek_ms, showing where you are. The menu comes in by `direction` (a
+  # fade for the knob, a slide for swipes); the page changes underneath at
+  # once, so closing the menu early leaves you on the new page.
+  - id: page_step
+    parameters:
+      delta: int
+      direction: std::string
+    then:
+      - lambda: |-
+          id(menu_items) = id(ui_pages);
+          const auto& items = id(menu_items);
+          const int n = std::min<int>(items.size(), ${menu_max_items});
+          auto it = std::find(items.begin(), items.end(),
+                              id(current_page_enum).current_option());
+          const int current =
+              (it != items.end()) ? std::distance(items.begin(), it) : 0;
+          id(menu_selected) = ((current + delta) % n + n) % n;
+          id(menu_peek) = true;
+          id(menu_peek_delay_ms) =
+              direction == "FADE" ? ${menu_peek_ms} : ${menu_peek_swipe_ms};
+      - select.set:
+          id: current_page_enum
+          option: !lambda 'return id(menu_items)[id(menu_selected)];'
+      - script.execute: menu_render
+      - select.set:
+          id: active_popup_enum
+          option: "menu"
+      - script.execute: reset_idle_timer
+      - script.execute:
+          id: internal_navigate_to_animated
+          target: "menu"
+          direction: !lambda 'return direction;'
+      - script.execute: menu_peek_timer
 
   - id: navigate_left_swipe
     then:
@@ -366,9 +444,187 @@ script:
           target: "media_controls"
           direction: !lambda 'return direction;'
 
+  # The arc menu (lvgl_page_menu.yaml) comes down from the top: swipe down
+  # on a page.
+  - id: show_menu_popup
+    mode: restart
+    then:
+      - lambda: |-
+          // Offer the pages that are enabled now, starting at the current one.
+          id(menu_items) = id(ui_pages);
+          const auto& items = id(menu_items);
+          auto it = std::find(items.begin(), items.end(),
+                              id(current_page_enum).current_option());
+          id(menu_selected) =
+              (it != items.end()) ? std::distance(items.begin(), it) : 0;
+          id(menu_peek) = false;
+      - script.execute: menu_render
+      - select.set:
+          id: active_popup_enum
+          option: "menu"
+      # NOTE: current_page_enum is intentionally untouched
+      - script.execute: reset_idle_timer
+      - script.execute:
+          id: internal_navigate_to_animated
+          target: "menu"
+          direction: "DOWN"
+
+  # Show menu_items on the ring, highlighting menu_selected.
+  - id: menu_render
+    then:
+      - lambda: |-
+          struct Item {
+            const char *page, *icon, *name;
+          };
+          static const Item KNOWN[] = {
+              {"time", "${icon_clock}", "Time"},
+              {"media", "${icon_music}", "Now Playing"},
+              {"playlists", "${icon_playlist}", "Playlists"},
+              {"light_fan", "${icon_lightbulb}", "Lights & Fan"},
+          };
+          auto lookup = [](const std::string& page) -> const Item& {
+            for (const auto& item : KNOWN)
+              if (page == item.page) return item;
+            static const Item unknown = {"", "?", "?"};
+            ESP_LOGE("menu", "No menu icon for page %s", page.c_str());
+            return unknown;
+          };
+
+          // The selected item's icon: the font or the background colour,
+          // whichever contrasts more with the accent (WCAG luminance; the
+          // theme's own on-accent colour can fall below 3:1 on bright accents).
+          auto luminance = [](uint32_t c) {
+            auto channel = [](uint32_t v) {
+              const float s = v / 255.0f;
+              return s <= 0.04045f ? s / 12.92f : powf((s + 0.055f) / 1.055f, 2.4f);
+            };
+            return 0.2126f * channel((c >> 16) & 0xFF) +
+                   0.7152f * channel((c >> 8) & 0xFF) + 0.0722f * channel(c & 0xFF);
+          };
+          auto contrast = [&](uint32_t a, uint32_t b) {
+            const float la = luminance(a), lb = luminance(b);
+            return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
+          };
+          const uint32_t on_accent =
+              contrast(id(palette_font), id(palette_accent)) >=
+                      contrast(id(palette_bg), id(palette_accent))
+                  ? id(palette_font)
+                  : id(palette_bg);
+
+          lv_obj_t* segments[] = {id(menu_seg_0), id(menu_seg_1), id(menu_seg_2),
+                                  id(menu_seg_3), id(menu_seg_4), id(menu_seg_5)};
+          lv_obj_t* icons[] = {id(menu_icon_0), id(menu_icon_1), id(menu_icon_2),
+                               id(menu_icon_3), id(menu_icon_4), id(menu_icon_5)};
+          const auto& items = id(menu_items);
+          const int n = std::min<int>(items.size(), ${menu_max_items});
+          const int selected = id(menu_selected);
+          const float span = n > 0 ? 360.0f / n : 360.0f;
+          const float icon_radius =
+              ${menu_ring_size} / 2.0f - ${menu_ring_width} / 2.0f;
+
+          for (int i = 0; i < ${menu_max_items}; i++) {
+            if (i >= n) {
+              lv_obj_add_flag(segments[i], LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(icons[i], LV_OBJ_FLAG_HIDDEN);
+              continue;
+            }
+            // LVGL angles start at 3 o'clock and go clockwise; item 0 is at the top.
+            const float centre = -90.0f + i * span;
+            const int start = lroundf(centre - span / 2 + ${menu_segment_gap} / 2.0f);
+            const int end = lroundf(centre + span / 2 - ${menu_segment_gap} / 2.0f);
+            lv_arc_set_bg_angles(segments[i], (start + 360) % 360, (end + 360) % 360);
+            const bool on = (i == selected);
+            // The runtime theme's palette (compute_and_apply_theme). In a dark
+            // theme the page is dark too, so the other segments go darker
+            // still (the background colour, mostly opaque) to stand apart
+            // from it; in a light theme, the darker accent.
+            const bool dark_theme = id(palette_bg) == 0x000000;
+            const uint32_t other =
+                dark_theme ? id(palette_bg) : id(palette_accent_dark);
+            lv_obj_set_style_arc_color(segments[i],
+                                       lv_color_hex(on ? id(palette_accent) : other),
+                                       LV_PART_MAIN);
+            lv_obj_set_style_arc_opa(
+                segments[i], on ? LV_OPA_COVER : (dark_theme ? LV_OPA_70 : LV_OPA_60),
+                LV_PART_MAIN);
+            lv_obj_clear_flag(segments[i], LV_OBJ_FLAG_HIDDEN);
+
+            const float rad = centre * M_PI / 180.0f;
+            lv_label_set_text(icons[i], lookup(items[i]).icon);
+            lv_obj_set_style_text_color(icons[i],
+                                        lv_color_hex(on ? on_accent : id(palette_font)),
+                                        LV_PART_MAIN);
+            lv_obj_align(icons[i], LV_ALIGN_CENTER, lroundf(icon_radius * cosf(rad)),
+                         lroundf(icon_radius * sinf(rad)));
+            lv_obj_clear_flag(icons[i], LV_OBJ_FLAG_HIDDEN);
+          }
+
+          const Item& current =
+              (selected >= 0 && selected < n) ? lookup(items[selected]) : lookup("");
+          lv_label_set_text(id(menu_center_icon), current.icon);
+          lv_label_set_text(id(menu_center_label), current.name);
+          id(public_menu_selection).publish_state(
+              (selected >= 0 && selected < n) ? items[selected] : "");
+
+  # Move the menu's selection by `delta` items (the knob), wrapping around.
+  # When a page step brought the menu up, the page follows the selection.
+  - id: menu_move
+    parameters:
+      delta: int
+    then:
+      - lambda: |-
+          const int n = std::min<int>(id(menu_items).size(), ${menu_max_items});
+          if (n > 0) id(menu_selected) = ((id(menu_selected) + delta) % n + n) % n;
+      - if:
+          condition:
+            lambda: 'return id(menu_peek);'
+          then:
+            - select.set:
+                id: current_page_enum
+                option: !lambda 'return id(menu_items)[id(menu_selected)];'
+            - script.execute: menu_peek_timer
+      - script.execute: menu_render
+      - script.execute: reset_idle_timer
+
+  # Close the menu a page step brought up once the knob and swipes have been
+  # still for menu_peek_delay_ms.
+  - id: menu_peek_timer
+    mode: restart
+    then:
+      - delay: !lambda "return id(menu_peek_delay_ms);"
+      - if:
+          condition:
+            lambda: 'return id(menu_peek) && id(active_popup_enum).current_option() == "menu";'
+          then:
+            - script.execute: hide_popups
+
+  # Open the menu's item at `index` and close the menu.
+  - id: menu_choose
+    parameters:
+      index: int
+    then:
+      - if:
+          condition:
+            lambda: 'return index >= 0 && index < (int) id(menu_items).size();'
+          then:
+            # Show the tapped item selected for a moment, so the tap visibly
+            # lands, before the menu goes.
+            - lambda: "id(menu_selected) = index;"
+            - script.execute: menu_render
+            - script.execute: haptic_pulse
+            - delay: ${menu_press_ms}
+            - script.execute:
+                id: navigate_to_animated
+                target: !lambda 'return id(menu_items)[index];'
+                direction: "UP"
+
+  # Close the open popup: the menu goes back up (or fades quickly, if a page
+  # step brought it up), other popups back down.
   - id: hide_popups
     then:
       - script.execute:
           id: navigate_to_animated
           target: !lambda 'return id(current_page_enum).current_option();'
-          direction: "DOWN"
+          direction: !lambda |-
+            if (id(active_popup_enum).current_option() != "menu") return "DOWN";
+            return id(menu_peek) ? "FADE_OUT" : "UP";

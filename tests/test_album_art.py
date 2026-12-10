@@ -51,6 +51,9 @@ def track(name: str, picture: str | None) -> Track:
 async def show_media_page(device: Device) -> None:
     await device.swipe((270, 180), (90, 180))
     await device.wait_for_state("current_page", "media")
+    await device.wait_for_state(
+        "currently_active_popup", "none"
+    )  # the brief arc menu
     await device.settle(1.5)
 
 

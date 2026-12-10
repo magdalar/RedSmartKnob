@@ -8,6 +8,11 @@ substitutions:
   # (tests/host/controls.yaml) shortens these, and screen_timeout_secs_min below.
   reboot_request_delay: 60s
   sleep_timer_minute_ms: "60000"
+  # How long the arc menu stays up, showing where you are, after the last knob
+  # turn or side swipe that changed page.
+  menu_peek_ms: "700"
+  # The same after a side swipe: shorter, as the swipe itself shows the move.
+  menu_peek_swipe_ms: "400"
   # The shortest "Screen timeout delay" the setting allows, in seconds. The
   # host test build lowers it.
   screen_timeout_secs_min: "10"
@@ -57,6 +62,7 @@ packages:
   app_lvgl_page_media_playlists: !include lvgl_page_media_playlists.yaml
   app_lvgl_page_media_controls: !include lvgl_page_media_controls.yaml
   app_lvgl_page_light_fan: !include lvgl_page_light_fan.yaml
+  app_lvgl_page_menu: !include lvgl_page_menu.yaml
 
   # The main UI loop and navigation logic
   app_ui_loop: !include ui_loop.yaml

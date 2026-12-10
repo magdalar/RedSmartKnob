@@ -1,0 +1,198 @@
+# LVGL page definition for the arc menu popup.
+#
+# A ring of segments, one per page in `ui_pages`, with the selected one's icon
+# and name in the middle. Swipe down on a page opens it; the knob moves the
+# selection; tapping a segment opens that page, tapping the middle opens the
+# selected one; any swipe closes it.
+#
+# A knob turn or side swipe on a page also brings it up briefly (page_step in
+# ui_loop.yaml) to show where you are; then further turns and side swipes
+# keep changing page, and it closes itself after menu_peek_ms (menu_peek_swipe_ms
+# after a swipe). The scripts behind it (show_menu_popup,
+# menu_render, menu_move, menu_choose) are in ui_loop.yaml.
+#
+# The widgets are fixed slots (menu_seg_N / menu_icon_N, up to
+# menu_max_items); menu_render shows as many as there are items and lays them
+# out evenly around the ring.
+
+substitutions:
+  menu_max_items: "6"
+  # The ring runs to the edge of the (round) screen, covering the background
+  # image's rim: the rim is slightly off-centre and unevenly shaded, so a ring
+  # inside it never quite lines up.
+  menu_ring_size: "360"     # outer diameter
+  menu_ring_offset: "0"
+  menu_ring_width: "56"
+  menu_segment_gap: "4"     # degrees between segments
+  menu_tap_slop: "20"       # px a tap may move and still count as one
+  menu_press_ms: "200ms"    # how long a tapped item shows before the menu goes
+
+globals:
+  # Where the last press on the menu started (see on_click).
+  - id: menu_press_x
+    type: int
+  - id: menu_press_y
+    type: int
+
+.menu_segment: &menu_segment
+  align: CENTER
+  x: ${menu_ring_offset}
+  y: ${menu_ring_offset}
+  width: ${menu_ring_size}
+  height: ${menu_ring_size}
+  hidden: true
+  clickable: false
+  adjustable: false
+  min_value: 0
+  max_value: 100
+  value: 0
+  rotation: 0
+  start_angle: 0
+  end_angle: 90
+  arc_width: ${menu_ring_width}
+  arc_rounded: false
+  arc_color: ${theme_bg_color}
+  arc_opa: 60%
+  indicator:
+    arc_opa: 0%
+  knob:
+    bg_opa: 0%
+    pad_all: 0
+
+.menu_icon: &menu_icon
+  align: CENTER
+  hidden: true
+  text_font: font_icons_large
+  styles: rsk_font_color
+  text: ""
+
+lvgl:
+  pages:
+    - id: page_menu
+      skip: true
+      styles: rsk_page_bg
+      on_swipe_left:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        # In the menu a page step brought up, side swipes keep stepping page.
+        - if:
+            condition:
+              lambda: 'return id(menu_peek);'
+            then:
+              - script.execute: haptic_pulse
+              - lambda: "id(menu_peek_delay_ms) = ${menu_peek_swipe_ms};"
+              - script.execute:
+                  id: menu_move
+                  delta: 1
+            else:
+              - script.execute: hide_popups
+      on_swipe_right:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        # In the menu a page step brought up, side swipes keep stepping page.
+        - if:
+            condition:
+              lambda: 'return id(menu_peek);'
+            then:
+              - script.execute: haptic_pulse
+              - lambda: "id(menu_peek_delay_ms) = ${menu_peek_swipe_ms};"
+              - script.execute:
+                  id: menu_move
+                  delta: -1
+            else:
+              - script.execute: hide_popups
+      on_swipe_up:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute: hide_popups
+      on_swipe_down:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute: hide_popups
+      on_press:
+        - lambda: |-
+            lv_point_t p;
+            lv_indev_get_point(lv_indev_get_act(), &p);
+            id(menu_press_x) = p.x;
+            id(menu_press_y) = p.y;
+      on_click:
+        - lambda: |-
+            // Which segment was tapped? The middle means the selected one.
+            const int n = std::min<int>(id(menu_items).size(), ${menu_max_items});
+            if (n == 0) return;
+            lv_point_t p;
+            lv_indev_get_point(lv_indev_get_act(), &p);
+            // A swipe that closes the menu can also end in a click; that's not a tap.
+            if (abs(p.x - id(menu_press_x)) > ${menu_tap_slop} ||
+                abs(p.y - id(menu_press_y)) > ${menu_tap_slop})
+              return;
+            const float dx = p.x - (${screenwidth} / 2.0f + ${menu_ring_offset} / 2.0f);
+            const float dy = p.y - (${screenheight} / 2.0f + ${menu_ring_offset} / 2.0f);
+            const float inner = ${menu_ring_size} / 2.0f - ${menu_ring_width};
+            int index = id(menu_selected);
+            if (sqrtf(dx * dx + dy * dy) >= inner) {
+              // Item 0 is centred at the top; items go clockwise.
+              const float span = 360.0f / n;
+              float a = atan2f(dy, dx) * 180.0f / M_PI + 90.0f + span / 2.0f;
+              a = fmodf(a + 720.0f, 360.0f);
+              index = std::min(n - 1, (int)(a / span));
+            }
+            id(menu_choose)->execute(index);
+      widgets:
+        - arc:
+            id: menu_seg_0
+            <<: *menu_segment
+        - arc:
+            id: menu_seg_1
+            <<: *menu_segment
+        - arc:
+            id: menu_seg_2
+            <<: *menu_segment
+        - arc:
+            id: menu_seg_3
+            <<: *menu_segment
+        - arc:
+            id: menu_seg_4
+            <<: *menu_segment
+        - arc:
+            id: menu_seg_5
+            <<: *menu_segment
+
+        - label:
+            id: menu_icon_0
+            <<: *menu_icon
+        - label:
+            id: menu_icon_1
+            <<: *menu_icon
+        - label:
+            id: menu_icon_2
+            <<: *menu_icon
+        - label:
+            id: menu_icon_3
+            <<: *menu_icon
+        - label:
+            id: menu_icon_4
+            <<: *menu_icon
+        - label:
+            id: menu_icon_5
+            <<: *menu_icon
+
+        # The selected item, in the middle.
+        - label:
+            id: menu_center_icon
+            align: CENTER
+            y: -30
+            text_font: font_icons_huge
+            styles: rsk_font_color
+            text: ""
+        - label:
+            id: menu_center_label
+            align: CENTER
+            y: 35
+            text_font: theme_font_large
+            styles: rsk_font_color
+            text: ""
+        - label:
+            align: CENTER
+            y: 65
+            text_font: theme_font_small
+            styles: rsk_font_color
+            text: "tap to open"
+
+# vim: set tabstop=2 shiftwidth=2 expandtab:
