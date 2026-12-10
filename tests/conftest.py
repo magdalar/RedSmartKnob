@@ -213,6 +213,9 @@ class Device:
         # Boot as a new device does, showing the gesture guide until someone
         # closes it (@pytest.mark.first_boot; tests/host/controls.yaml).
         self.first_boot = False
+        # Boot as a device without a knob, as far as the firmware's
+        # device_has_knob goes (@pytest.mark.no_knob).
+        self.no_knob = False
         # the firmware's peak resident memory, over all boots
         self.peak_rss_kb = 0
         # Regexes for error lines a test expects (expect_errors), which errors()
@@ -258,6 +261,8 @@ class Device:
         )
         if self.first_boot:
             env["KNOB_FIRST_BOOT_HELP"] = "1"
+        if self.no_knob:
+            env["KNOB_NO_KNOB"] = "1"
         with self.log_path.open("a") as log:
             log.write(f"===== boot {self.boots} =====\n")
             log.flush()
@@ -832,6 +837,7 @@ async def fixture_device(
             log_path,
         )
         dev.first_boot = first_boot
+        dev.no_knob = request.node.get_closest_marker("no_knob") is not None
     try:
         # @pytest.mark.no_ha boots without the fake HA; the test calls
         # connect_ha().

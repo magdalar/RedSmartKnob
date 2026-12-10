@@ -3,7 +3,7 @@
 # It comes up by itself on the first boot (until someone closes it), and
 # show_help_popup (ui_loop.yaml) opens it from anywhere else: the "Show Gesture
 # Guide" button in HA, and later the Settings page. A tap, a swipe or a knob
-# turn closes it.
+# turn closes it; the idle timeout leaves it up (the screen still turns off).
 
 substitutions:
   help_row_icon_x: "62"     # from the left edge
@@ -50,8 +50,10 @@ lvgl:
             text: "Gestures"
 
         # A band behind the rows, as behind the media captions, so they keep
-        # their contrast over the background art.
+        # their contrast over the background art. Sized for the knob row;
+        # show_help_popup shrinks it, and moves the hint up, without one.
         - obj:
+            id: help_band
             align: CENTER
             y: 24
             width: 300
@@ -104,6 +106,7 @@ lvgl:
             text: "Turn: change page"
 
         - label:
+            id: help_hint
             align: CENTER
             y: 140
             text_font: theme_font_small

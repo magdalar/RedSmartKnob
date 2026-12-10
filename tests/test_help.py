@@ -44,14 +44,14 @@ async def test_first_boot_shows_help_until_closed(device: Device) -> None:
 
 @pytest.mark.first_boot
 @pytest.mark.host_only("a knob boots as a new device only once")
-async def test_help_comes_back_if_only_the_idle_timeout_closed_it(
-    device: Device,
-) -> None:
-    # Nobody may have been looking: the next boot shows it again.
+async def test_idle_timeout_leaves_help_up(device: Device) -> None:
+    # Nobody may be looking: it waits for someone to close it, and comes back
+    # at the next boot until then. The screen still turns off.
     await device.wait_for_state("currently_active_popup", "help")
     device.client.number_command(device.entities["idle_timeout_delay"].key, 2)
     await device.wait_for_state("idle_timeout_delay", 2.0)
-    await device.wait_for_state("currently_active_popup", "none", timeout=6)
+    await device.settle(4)
+    assert device.state_of("currently_active_popup") == "help"
 
     await device.power_cycle()
     await device.wait_for_state("currently_active_popup", "help")
@@ -90,15 +90,27 @@ async def test_knob_closes_help(device: Device) -> None:
     assert device.state_of("current_page") == "time"
 
 
-async def test_help_closes_when_idle(device: Device) -> None:
+async def test_help_stays_up_when_idle(device: Device) -> None:
     await device.settle(1)
+    await device.knob_to_page("media")
     device.client.number_command(device.entities["idle_timeout_delay"].key, 2)
     await device.wait_for_state("idle_timeout_delay", 2.0)
     await open_help(device)
-    await device.wait_for_state("currently_active_popup", "none", timeout=6)
+    await device.settle(4)
+    assert device.state_of("currently_active_popup") == "help"
+    assert device.state_of("current_page") == "media"
 
 
 async def test_help_screen(device: Device, check_screen) -> None:
     await device.settle(1)
     await open_help(device)
     check_screen("help")
+
+
+@pytest.mark.no_knob
+@pytest.mark.host_only("the host build stands in for a device without a knob")
+async def test_help_screen_without_knob(device: Device, check_screen) -> None:
+    # No knob row, and the band shrinks to the three swipe rows.
+    await device.settle(1)
+    await open_help(device)
+    check_screen("help_no_knob")

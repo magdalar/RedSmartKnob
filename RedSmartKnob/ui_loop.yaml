@@ -245,10 +245,12 @@ script:
       - script.execute: standby_screen_activity
       - delay: !lambda |-
           return (uint32_t)(id(idle_timeout_seconds).state * 1000.0f);
-      # Then, check if we need to return to the default page
+      # Then, check if we need to return to the default page. The gesture
+      # guide stays until someone closes it (the screen still turns off).
       - if:
           condition:
             lambda: |-
+              if (id(active_popup_enum).current_option() == "help") return false;
               return (id(active_popup_enum).current_option() != "none") ||
                      // This will always trigger for "time_or_media"
                      (id(current_page_enum).current_option() !=
@@ -668,12 +670,18 @@ script:
     mode: restart
     then:
       - lambda: |-
+          const bool knob = id(device_has_knob);
           for (lv_obj_t* obj : {id(help_knob_icon), id(help_knob_label)}) {
-            if (id(device_has_knob))
+            if (knob)
               lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
             else
               lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
           }
+          // The band fits the rows: three (y -48 to 48) or four with the
+          // knob's (to 96), with 36px around them; the hint sits below it.
+          lv_obj_set_height(id(help_band), knob ? 216 : 168);
+          lv_obj_set_y(id(help_band), knob ? 24 : 0);
+          lv_obj_set_y(id(help_hint), knob ? 140 : 104);
       - select.set:
           id: active_popup_enum
           option: "help"
@@ -698,8 +706,7 @@ script:
   # step brought it up), other popups back down.
   - id: hide_popups
     then:
-      # Someone closed the gesture guide (not the idle timeout, which goes
-      # through navigate_to_idle): it needn't come up at boot again.
+      # Someone closed the gesture guide: it needn't come up at boot again.
       - if:
           condition:
             lambda: 'return id(active_popup_enum).current_option() == "help" && !id(help_seen);'
