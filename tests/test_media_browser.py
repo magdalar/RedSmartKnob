@@ -278,7 +278,10 @@ async def selected(device: Device, index: int) -> None:
 
 
 async def test_browse_page(device: Device, check_screen) -> None:
-    add_library(device, albums(12))
+    items = albums(12)
+    # A long title stays on one line, cut at the row's edge.
+    items[8].name = "Album 08: The Very Long Deluxe Anniversary Edition"
+    add_library(device, items)
     await open_browse_page(device)
     root = await settled(device)
     assert root["path"] == ["Music Assistant"]

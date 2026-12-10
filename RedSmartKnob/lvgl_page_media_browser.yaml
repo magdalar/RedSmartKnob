@@ -38,9 +38,21 @@ substitutions:
 
 # One line each, cut at the row's edge (media_browser_render sets the widths,
 # and lets the selected row's title scroll).
-.media_browser_title: &media_browser_title
+# The title sits in a box that clips it: a scrolling label draws past its
+# own edges, over the row's icon.
+.media_browser_title_box: &media_browser_title_box
   align: LEFT_MID
   x: ${media_browser_text_x}
+  width: 200
+  height: 24
+  bg_opa: TRANSP
+  border_width: 0
+  pad_all: 0
+  scrollable: false
+  clickable: false
+
+.media_browser_title: &media_browser_title
+  align: LEFT_MID
   long_mode: DOT
   text_align: LEFT
   text: ""
@@ -155,10 +167,14 @@ lvgl:
                         <<: *media_browser_icon
                         id: media_browser_icon_0
                         styles: rsk_font_color2
-                    - label:
-                        <<: *media_browser_title
-                        id: media_browser_text_0
-                        styles: rsk_font_color
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_0
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_0
+                              styles: rsk_font_color
                     - label:
                         <<: *media_browser_subtitle
                         id: media_browser_sub_0
@@ -177,10 +193,14 @@ lvgl:
                         <<: *media_browser_icon
                         id: media_browser_icon_1
                         styles: rsk_font_color2
-                    - label:
-                        <<: *media_browser_title
-                        id: media_browser_text_1
-                        styles: rsk_font_color
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_1
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_1
+                              styles: rsk_font_color
                     - label:
                         <<: *media_browser_subtitle
                         id: media_browser_sub_1
@@ -201,10 +221,14 @@ lvgl:
                         <<: *media_browser_icon
                         id: media_browser_icon_2
                         styles: rsk_font_color_on_accent
-                    - label:
-                        <<: *media_browser_title
-                        id: media_browser_text_2
-                        styles: rsk_font_color_on_accent
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_2
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_2
+                              styles: rsk_font_color_on_accent
                     - label:
                         <<: *media_browser_subtitle
                         id: media_browser_sub_2
@@ -223,10 +247,14 @@ lvgl:
                         <<: *media_browser_icon
                         id: media_browser_icon_3
                         styles: rsk_font_color2
-                    - label:
-                        <<: *media_browser_title
-                        id: media_browser_text_3
-                        styles: rsk_font_color
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_3
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_3
+                              styles: rsk_font_color
                     - label:
                         <<: *media_browser_subtitle
                         id: media_browser_sub_3
@@ -245,10 +273,14 @@ lvgl:
                         <<: *media_browser_icon
                         id: media_browser_icon_4
                         styles: rsk_font_color2
-                    - label:
-                        <<: *media_browser_title
-                        id: media_browser_text_4
-                        styles: rsk_font_color
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_4
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_4
+                              styles: rsk_font_color
                     - label:
                         <<: *media_browser_subtitle
                         id: media_browser_sub_4
@@ -288,6 +320,9 @@ script:
           lv_obj_t* titles[] = {id(media_browser_text_0), id(media_browser_text_1),
                                 id(media_browser_text_2), id(media_browser_text_3),
                                 id(media_browser_text_4)};
+          lv_obj_t* title_boxes[] = {id(media_browser_tbox_0), id(media_browser_tbox_1),
+                                     id(media_browser_tbox_2), id(media_browser_tbox_3),
+                                     id(media_browser_tbox_4)};
           lv_obj_t* subtitles[] = {id(media_browser_sub_0), id(media_browser_sub_1),
                                    id(media_browser_sub_2), id(media_browser_sub_3),
                                    id(media_browser_sub_4)};
@@ -318,19 +353,27 @@ script:
             // when it doesn't fit.
             const int width =
                 lv_obj_get_width(rows[row]) - 14 - 18 - ${media_browser_text_x};
-            lv_obj_set_width(titles[row], width);
-            lv_obj_set_width(subtitles[row], width);
+            // Each one line high: without a height, a long text wraps.
+            const int title_height = lv_font_get_line_height(
+                lv_obj_get_style_text_font(titles[row], LV_PART_MAIN));
+            const int subtitle_height = lv_font_get_line_height(
+                lv_obj_get_style_text_font(subtitles[row], LV_PART_MAIN));
+            lv_obj_set_size(title_boxes[row], width, title_height);
+            lv_obj_set_size(titles[row], width, title_height);
+            lv_obj_set_size(subtitles[row], width, subtitle_height);
             lv_label_set_long_mode(titles[row], row == middle
                                                     ? LV_LABEL_LONG_SCROLL_CIRCULAR
                                                     : LV_LABEL_LONG_DOT);
             lv_label_set_text(titles[row], item->title.c_str());
             if (item->subtitle.empty()) {
               lv_obj_add_flag(subtitles[row], LV_OBJ_FLAG_HIDDEN);
-              lv_obj_align(titles[row], LV_ALIGN_LEFT_MID, ${media_browser_text_x}, 0);
+              lv_obj_align(title_boxes[row], LV_ALIGN_LEFT_MID, ${media_browser_text_x},
+                           0);
             } else {
               lv_label_set_text(subtitles[row], item->subtitle.c_str());
               lv_obj_clear_flag(subtitles[row], LV_OBJ_FLAG_HIDDEN);
-              lv_obj_align(titles[row], LV_ALIGN_TOP_LEFT, ${media_browser_text_x}, 1);
+              lv_obj_align(title_boxes[row], LV_ALIGN_TOP_LEFT, ${media_browser_text_x},
+                           1);
             }
           }
 
