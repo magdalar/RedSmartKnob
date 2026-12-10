@@ -26,8 +26,9 @@ async def injected_tap(device: Device, x: int, y: int) -> None:
 
 
 async def test_injected_taps_open_popup(device: Device) -> None:
-    # A double tap on the time page opens the controls popup.
+    # A double tap on the media page opens the controls popup.
     await device.settle(1)
+    await device.knob_to_page("media")
     await injected_tap(device, 180, 180)
     await injected_tap(device, 180, 180)
     await device.wait_for_state("currently_active_popup", "media_controls")

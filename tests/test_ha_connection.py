@@ -47,7 +47,7 @@ async def test_ha_disconnect_and_reconnect(device: Device) -> None:
     ), "the status icon didn't change"
 
     # The controls still work offline, and don't try to reach HA.
-    await device.double_tap(180, 180)
+    await device.swipe((180, 270), (180, 90))  # swipe up: the controls
     # Offline, the API can't say when the popup is up; allow for a slow redraw.
     await device.settle(2)
     await device.tap(180, 198)  # play/pause in the controls popup

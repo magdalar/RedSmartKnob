@@ -19,7 +19,8 @@ lvgl:
         - script.execute: show_menu_popup
       # A double tap, not a single one: a swipe down that LVGL doesn't take as
       # a gesture (from the very top edge, say) still ends in a click, which
-      # would open the controls instead of the menu.
+      # would open the controls instead of the menu. The big pause icon, while
+      # it shows, opens them on a single tap.
       on_double_click:
         - script.execute:
             id: show_media_controls_popup
@@ -46,6 +47,13 @@ lvgl:
             text_font: font_icons_huge
             text: "${icon_pause}"
             hidden: true
+            clickable: true
+            # Swipes that start on it are still the page's.
+            gesture_bubble: true
+            on_click:
+              - script.execute:
+                  id: show_media_controls_popup
+                  direction: "UP"
 
         - arc:
             id: track_progress_arc_overlay

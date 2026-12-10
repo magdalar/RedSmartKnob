@@ -143,7 +143,7 @@ def test_fan_on_off() -> None:
 async def test_firmware_action_updates_fake_entity(device: Device) -> None:
     player = device.add_ha_entity(FakeMediaPlayer(playing=True))
     await device.settle(1)
-    await device.double_tap(180, 180)  # opens the media controls popup
+    await device.swipe((180, 270), (180, 90))  # swipe up: the controls
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.settle(0.5)
     await device.tap(180, 198)  # play/pause

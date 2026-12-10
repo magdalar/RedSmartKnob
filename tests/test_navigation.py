@@ -67,7 +67,6 @@ async def test_swipes_change_page(device: Device) -> None:
 @pytest.mark.parametrize(
     ("page", "opener"),
     [
-        ("time", "double_tap"),
         ("time", "swipe_up"),
         ("media", "double_tap"),
         ("media", "swipe_up"),
@@ -119,11 +118,32 @@ async def test_slow_drag_down_from_the_top_isnt_a_tap(
     assert device.state_of("currently_active_popup") == "none"
 
 
+async def test_double_tap_leaves_the_time_page_alone(device: Device) -> None:
+    # On the time page only a swipe up opens the controls.
+    await device.settle(1)
+    await device.double_tap(180, 180)
+    await device.settle(1)
+    assert device.state_of("currently_active_popup") == "none"
+
+
+async def test_tap_on_the_pause_icon_opens_controls(device: Device) -> None:
+    # While paused, the media page shows a big pause icon: a single tap on it
+    # opens the controls.
+    device.add_ha_entity(FakeMediaPlayer(playing=False))
+    await device.settle(1)
+    await go_to(device, "media")
+    await device.settle(0.6)
+    await device.tap(180, 165)
+    await device.wait_for_state("currently_active_popup", "media_controls")
+
+
 async def test_tap_on_the_status_icons_reaches_the_page(device: Device) -> None:
     # The status icons sit above every page at the bottom edge; a tap there
-    # belongs to the page under them (here: a double tap on the time page
+    # belongs to the page under them (here: a double tap on the media page
     # opens the popup).
     await device.settle(1)
+    await go_to(device, "media")
+    await device.settle(0.6)
     await device.double_tap(180, 350)
     await device.wait_for_state("currently_active_popup", "media_controls")
 

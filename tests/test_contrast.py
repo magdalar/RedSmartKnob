@@ -63,7 +63,7 @@ async def test_track_titles_are_readable(device: Device) -> None:
     assert (
         text_contrast(device.x.screenshot(), (110, 265, 250, 292)) >= AA_LARGE
     )  # time page
-    await device.double_tap(180, 180)
+    await device.swipe((180, 270), (180, 90))  # swipe up: the controls
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.settle(1)
     # controls popup
