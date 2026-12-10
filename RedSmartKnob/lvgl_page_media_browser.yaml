@@ -195,7 +195,7 @@ script:
             if (t == "audiobook") return "${icon_audiobook}";
             return item.can_expand ? "${icon_folder}" : "${icon_track}";
           };
-          const int selected = (int) browser.selected();
+          const int selected = (int)browser.selected();
           const int middle = ${media_browser_rows} / 2;
           for (int row = 0; row < ${media_browser_rows}; row++) {
             const media_browser::Item* item = browser.item(selected + row - middle);
@@ -226,7 +226,7 @@ script:
     then:
       - lambda: |-
           auto& browser = media_browser::browser();
-          browser.select((int) browser.selected() + delta);
+          browser.select((int)browser.selected() + delta);
           const media_browser::Level* level = browser.top();
           if (level != nullptr &&
               browser.selected() + ${media_browser_prefetch} >= level->items.size())
@@ -241,7 +241,7 @@ script:
     then:
       - lambda: |-
           auto& browser = media_browser::browser();
-          const int index = (int) browser.selected() + row - ${media_browser_rows} / 2;
+          const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
           const media_browser::Item* item = index >= 0 ? browser.item(index) : nullptr;
           if (item == nullptr) return;
           browser.select(index);
@@ -261,7 +261,7 @@ script:
     then:
       - lambda: |-
           auto& browser = media_browser::browser();
-          const int index = (int) browser.selected() + row - ${media_browser_rows} / 2;
+          const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
           if (index < 0 || browser.item(index) == nullptr) return;
           browser.select(index);
           id(media_browser_play)->execute(index, std::string("play"));

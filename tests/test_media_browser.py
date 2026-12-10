@@ -49,7 +49,7 @@ async def command(
 async def state(device: Device) -> dict:
     """The browser's state, with all of the current level's items.
 
-    The hook gives 20 items at a time.
+    The hook gives 8 items at a time.
     """
     result = await device.call_for_response("test_media_browser_state", start=0)
     assert isinstance(result, dict), result

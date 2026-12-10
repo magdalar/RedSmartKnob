@@ -301,7 +301,8 @@ class Browser {
   const std::string& error() const { return this->error_; }
 
   // For the tests (dev_tools.yaml): the levels' titles, and the current level
-  // with up to 20 of its items from `start` (API responses are kept short).
+  // with up to 8 of its items from `start` (an API response is cut at about 5
+  // KB).
   void to_json(JsonObject root, size_t start) const {
     JsonArray path = root["path"].to<JsonArray>();
     for (const Level& level : this->levels_) path.add(level.title);
@@ -314,7 +315,7 @@ class Browser {
     root["count"] = level->items.size();
     root["selected"] = level->selected;
     JsonArray items = root["items"].to<JsonArray>();
-    for (size_t i = start; i < level->items.size() && i < start + 20; i++) {
+    for (size_t i = start; i < level->items.size() && i < start + 8; i++) {
       const Item& item = level->items[i];
       JsonObject entry = items.add<JsonObject>();
       entry["title"] = item.title;
