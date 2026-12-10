@@ -37,7 +37,7 @@
 #include "esphome/core/application.h"
 #include "esphome/core/entity_base.h"
 
-namespace settings_transfer {
+namespace redsmartknob::settings_transfer {
 
 static constexpr const char* FORMAT = "red-smart-knob-settings";
 
@@ -411,4 +411,4 @@ inline ImportResult import_settings(const std::string& json) {
   return import_settings(doc.as<JsonObjectConst>());
 }
 
-}  // namespace settings_transfer
+}  // namespace redsmartknob::settings_transfer

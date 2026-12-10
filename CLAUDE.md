@@ -70,6 +70,9 @@ media knobs. README.md covers what it does, the tools, and how to build.
   (snake_case functions and variables, UPPER_CASE constants), not CamelCase
   and `kName`, as the lambdas sit on ESPHome's API; and the tests import names
   from their helper modules (`from conftest import Device`), not only modules.
+- C++ helpers in `RedSmartKnob/include/` go in `namespace redsmartknob` (a
+  group can nest its own, like `redsmartknob::settings_transfer`); YAML
+  lambdas call them fully qualified.
 - Gitea is the source of truth and push-mirrors to GitHub, where the workflow
   runs. The flash links in the READMEs point at the GitHub Pages site; keep them.
 - HA entities are for state tracking, debugging and reaching settings, not

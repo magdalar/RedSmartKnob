@@ -2,6 +2,8 @@
 
 #include <string>
 
+namespace redsmartknob {
+
 // Track, artist or album as the labels show it: one line, at most 80 bytes,
 // not cut inside a UTF-8 character. Music Assistant sends an audiobook's
 // description as its album: whole paragraphs, with line breaks that would
@@ -30,3 +32,5 @@ inline std::string media_label_text(const std::string& in) {
   }
   return out;
 }
+
+}  // namespace redsmartknob

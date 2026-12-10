@@ -41,11 +41,11 @@ esphome:
     - priority: 900
       then:
         - lambda: |-
-            settings_transfer::renamed_settings().push_back(
+            redsmartknob::settings_transfer::renamed_settings().push_back(
                 {"older_shuffle", "old_shuffle"});
-            settings_transfer::renamed_settings().push_back(
+            redsmartknob::settings_transfer::renamed_settings().push_back(
                 {"old_shuffle", "playlist_shuffle"});
-            settings_transfer::renamed_options().push_back(
+            redsmartknob::settings_transfer::renamed_options().push_back(
                 {"idle_page_preference", "old_playlists", "playlists"});
     # The host stands in for a knob (test_knob_left / test_knob_right), unless
     # KNOB_NO_KNOB is set, and boots as if the gesture guide had been seen, so
@@ -149,14 +149,14 @@ api:
       supports_response: only
       then:
         - api.respond:
-            data: !lambda 'settings_transfer::export_settings(root);'
+            data: !lambda 'redsmartknob::settings_transfer::export_settings(root);'
     - action: test_import_settings
       supports_response: only
       variables:
         settings: string
       then:
         - api.respond:
-            data: !lambda 'settings_transfer::import_settings(settings).to_json(root);'
+            data: !lambda 'redsmartknob::settings_transfer::import_settings(settings).to_json(root);'
 
 # The host platform's preferences file stores each entry's length in one byte,
 # so a text with the default max_length (255, a 256-byte entry) is never saved

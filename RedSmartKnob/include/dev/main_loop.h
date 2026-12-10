@@ -11,7 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
-namespace dev {
+namespace redsmartknob::dev {
 
 // Run f in the main loop and wait until it has run (f may capture locals by
 // reference). One call at a time per `key` (the HTTP server has one task).
@@ -24,6 +24,6 @@ inline void in_main_loop(const void* key, std::function<void()>&& f) {
   xSemaphoreTake(done, portMAX_DELAY);
 }
 
-}  // namespace dev
+}  // namespace redsmartknob::dev
 
 #endif

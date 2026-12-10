@@ -12,7 +12,7 @@
 
 #include "esphome/components/touchscreen/touchscreen.h"
 
-namespace touch_inject {
+namespace redsmartknob::touch_inject {
 
 using esphome::touchscreen::TouchListener;
 using esphome::touchscreen::TouchPoint;
@@ -89,4 +89,4 @@ inline void release(Touchscreen* ts) {
   for (auto* l : ListenerAccess::of(ts)) l->release();
 }
 
-}  // namespace touch_inject
+}  // namespace redsmartknob::touch_inject

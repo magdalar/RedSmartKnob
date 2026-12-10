@@ -14,7 +14,7 @@
 #include "main_loop.h"
 #include "test_run.h"
 
-namespace test_run {
+namespace redsmartknob::test_run {
 
 static const char TEST_PAGE[] = R"HTML(<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -80,12 +80,12 @@ inline void start_test_run_web() {
   base->init();
 }
 
-}  // namespace test_run
+}  // namespace redsmartknob::test_run
 
 #else
 
-namespace test_run {
+namespace redsmartknob::test_run {
 inline void start_test_run_web() {}
-}  // namespace test_run
+}  // namespace redsmartknob::test_run
 
 #endif
