@@ -167,3 +167,37 @@ api:
         - delay: 60ms
         - lambda: touch_inject::release(id(my_touchscreen));
         - logger.log: "Touch released"
+    # Several swipes in a row, timed on the knob as test_touch_swipe times one,
+    # with gap_ms between them: swipe i goes from (x0[i], y0[i]) to
+    # (x1[i], y1[i]). Sent one by one over the network, the second can't
+    # follow the first closely enough (say, within menu_peek_swipe_ms). Each
+    # swipe is 22 steps: the press, 20 moves and the release.
+    - action: test_touch_swipes
+      variables:
+        x0: int[]
+        y0: int[]
+        x1: int[]
+        y1: int[]
+        duration_ms: int
+        gap_ms: int
+      then:
+        - repeat:
+            count: !lambda "return x0.size() * 22;"
+            then:
+              - delay: !lambda |-
+                  const int step = iteration % 22;
+                  if (step == 0) return iteration == 0 ? 0 : gap_ms;
+                  // Let LVGL read the last position before the finger lifts.
+                  if (step == 21) return 60;
+                  return duration_ms / 20;
+              - lambda: |-
+                  const int k = iteration / 22, step = iteration % 22;
+                  if (step == 0) {
+                    touch_inject::press(id(my_touchscreen), x0[k], y0[k]);
+                  } else if (step == 21) {
+                    touch_inject::release(id(my_touchscreen));
+                    ESP_LOGD("main", "Touch released");
+                  } else {
+                    touch_inject::move(id(my_touchscreen), x0[k] + (x1[k] - x0[k]) * step / 20,
+                                       y0[k] + (y1[k] - y0[k]) * step / 20);
+                  }

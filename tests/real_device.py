@@ -132,6 +132,9 @@ class _Running:
 class RealDevice(Device):
     """A knob flashed with a dev config, driven over the network like Device."""
 
+    # A screenshot takes a second or two over Wi-Fi, so 5s fits few of them.
+    SCREEN_WAIT = 20.0
+
     def __init__(
         self,
         http_url: str,

@@ -197,6 +197,9 @@ class Device:
     log of every boot goes to tests/output/<test>.log.
     """
 
+    # How long to wait for the screen to show a change, taking screenshots.
+    SCREEN_WAIT = 5.0
+
     def __init__(
         self, firmware: Path, x: XServer, prefdir: Path, log_path: Path
     ) -> None:
@@ -243,6 +246,8 @@ class Device:
         self.services: dict[str, UserService] = {}
         self.entities: dict[str, EntityInfo] = {}
         self.states: dict[int, EntityState] = {}
+        # Every state as it arrived, in order (states_seen).
+        self.state_history: list[EntityState] = []
 
     # -- power
 
@@ -299,7 +304,12 @@ class Device:
         entities, services = await client.list_entities_services()
         self.entities = {e.object_id: e for e in entities}
         self.services = {s.name: s for s in services}
-        client.subscribe_states(lambda s: self.states.__setitem__(s.key, s))
+
+        def on_state(state: EntityState) -> None:
+            self.states[state.key] = state
+            self.state_history.append(state)
+
+        client.subscribe_states(on_state)
 
         def on_state_sub(entity_id: str, attribute: str | None) -> None:
             key = (entity_id, attribute or None)
@@ -524,6 +534,18 @@ class Device:
     def press_button(self, object_id: str) -> None:
         self.client.button_command(self.entities[object_id].key)
 
+    def states_seen(self, object_id: str) -> list[object]:
+        """An entity's states since it connected, repeats dropped.
+
+        For a state that changes and changes back faster than a test can look.
+        """
+        key = self.entities[object_id].key
+        seen: list[object] = []
+        for state in self.state_history:
+            if state.key == key and (not seen or seen[-1] != state.state):
+                seen.append(state.state)
+        return seen
+
     def state_of(self, object_id: str) -> object:
         state = self.states.get(self.entities[object_id].key)
         return getattr(state, "state", None)
@@ -637,6 +659,38 @@ class Device:
                 start[1] + (end[1] - start[1]) * i // steps,
             )
         await self.release()
+
+    async def swipes(
+        self,
+        moves: list[tuple[tuple[int, int], tuple[int, int]]],
+        duration: float = 0.1,
+        gap: float = 0.1,
+    ) -> None:
+        """Several swipes, (start, end) each, `gap` seconds apart.
+
+        The firmware times them itself (test_touch_swipes, a dev action), on
+        the host as on a knob: sent one by one, the next would follow the last
+        only after a round trip or two, too late to land within
+        menu_peek_swipe_ms.
+        """
+        await self.caught_up()
+        pressed = self._log_count("Touch at (")
+        released = self._log_count("Touch released")
+        await self.call(
+            "test_touch_swipes",
+            x0=[start[0] for start, _ in moves],
+            y0=[start[1] for start, _ in moves],
+            x1=[end[0] for _, end in moves],
+            y1=[end[1] for _, end in moves],
+            duration_ms=round(duration * 1000),
+            gap_ms=round(gap * 1000),
+        )
+        await wait_for(
+            lambda: self._log_count("Touch at (") >= pressed + len(moves)
+            and self._log_count("Touch released") >= released + len(moves),
+            10,
+            "the firmware to finish the swipes",
+        )
 
     async def settle(self, seconds: float = 1.0) -> None:
         """Let LVGL finish animations and redraw."""

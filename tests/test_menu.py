@@ -206,22 +206,34 @@ async def test_side_swipe_brings_menu_up_briefly(device: Device) -> None:
     assert device.state_of("current_page") == "media"
 
 
-@pytest.mark.host_only(
-    "over the network a second swipe can't land within menu_peek_swipe_ms"
-)
 async def test_side_swipes_step_on_while_menu_is_up(device: Device) -> None:
     await device.settle(1)
-    await device.swipe(*SWIPE_LEFT)
-    await device.wait_for_state("currently_active_popup", "menu")
-    # A second swipe while it's up steps on, as the knob does. Quick ones, to
-    # land within menu_peek_swipe_ms.
-    await device.swipe(*SWIPE_LEFT, duration=0.15)
-    await device.wait_for_state("menu_selection", "playlists")
-    assert device.state_of("current_page") == "playlists"
-    await device.swipe(*SWIPE_RIGHT, duration=0.15)
-    await device.wait_for_state("menu_selection", "media")
-    await device.wait_for_state("currently_active_popup", "none", timeout=2)
+    # Further swipes while it's up step on, as the knob does. Quick ones, timed
+    # by the firmware, to land within menu_peek_swipe_ms.
+    await device.swipes([SWIPE_LEFT, SWIPE_LEFT, SWIPE_RIGHT])
+    await device.wait_for_state("currently_active_popup", "none", timeout=3)
     assert device.state_of("current_page") == "media"
+    assert device.states_seen("current_page") == [
+        "time",
+        "media",
+        "playlists",
+        "media",
+    ]
+
+
+@pytest.mark.host_only(
+    "on silverpuck the brief menu closes and opens again between quick side"
+    " swipes (2026-12-10); the page still steps"
+)
+async def test_menu_stays_up_between_side_swipes(device: Device) -> None:
+    await device.settle(1)
+    await device.swipes([SWIPE_LEFT, SWIPE_LEFT, SWIPE_RIGHT])
+    await device.wait_for_state("currently_active_popup", "none", timeout=3)
+    assert device.states_seen("currently_active_popup") == [
+        "none",
+        "menu",
+        "none",
+    ]
 
 
 async def test_swiped_menu_stays_up_while_knob_turns(device: Device) -> None:
