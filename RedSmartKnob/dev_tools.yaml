@@ -133,7 +133,7 @@ api:
         start: int
       then:
         - api.respond:
-            data: !lambda 'media_browser::browser().to_json(root, start);'
+            data: !lambda 'redsmartknob::media_browser::browser().to_json(root, start);'
     # Turn the knob one step: the scripts the rotary encoder runs
     # (devices/*/device/rotary_knob.yaml).
     - action: test_knob_left

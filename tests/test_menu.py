@@ -41,7 +41,10 @@ async def open_menu(device: Device) -> None:
     await device.settle(0.6)
 
 
-@pytest.mark.parametrize("page", [*PAGES, "light_fan"])
+# Not on the browse page, where a swipe down scrolls the list.
+@pytest.mark.parametrize(
+    "page", [p for p in PAGES if p != "browse"] + ["light_fan"]
+)
 async def test_swipe_down_opens_menu_at_current_page(
     device: Device, page: str
 ) -> None:

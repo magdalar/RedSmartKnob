@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace page_order {
+namespace redsmartknob::page_order {
 
 // A page only the arc menu opens: page steps (knob turns, side swipes) pass
 // over it, as there the knob and swipes move through the list
@@ -26,4 +26,4 @@ inline int step(const std::vector<std::string>& pages, int n, int from,
   return from;
 }
 
-}  // namespace page_order
+}  // namespace redsmartknob::page_order
