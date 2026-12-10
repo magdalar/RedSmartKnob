@@ -110,13 +110,10 @@ async def open_light_fan_page(device: Device) -> None:
     )
     await device.wait_for_state("light_fan_page__enabled", True)
     await device.settle(0.5)
-    for page in ("media", "playlists", "light_fan"):
-        await device.swipe((270, 180), (90, 180))
-        await device.wait_for_state("current_page", page)
-        await device.wait_for_state(
-            "currently_active_popup", "none"
-        )  # the brief arc menu
-        await device.settle(0.3)
+    # By knob, which also works on a knob whose injected swipes go astray
+    # (redknob2); swiping between pages is test_navigation.py's.
+    await device.knob_to_page("light_fan")
+    await device.settle(0.3)
 
 
 # Drags land a couple of percent from the target, so targets keep clear of the
