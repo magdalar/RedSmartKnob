@@ -17,23 +17,23 @@ esphome:
     # stack is up, as for the settings page (wifi.yaml).
     - priority: -100
       then:
-        - lambda: screenshot::start_screenshot_web();
+        - lambda: redsmartknob::screenshot::start_screenshot_web();
     # http://<knob>/test: whether a test run holds the knob, and Recover
     # (include/dev/test_run_web.h). ESP32 only.
     - priority: -100
       then:
-        - lambda: test_run::start_test_run_web();
+        - lambda: redsmartknob::test_run::start_test_run_web();
     # Whether a test run holds the knob, from before the restart.
     - priority: 800
       then:
-        - lambda: test_run::load();
+        - lambda: redsmartknob::test_run::load();
 
 # While a test run holds the knob, keep Home Assistant out
 # (include/dev/test_run.h).
 interval:
   - interval: 20ms
     then:
-      - lambda: test_run::keep_ha_out();
+      - lambda: redsmartknob::test_run::keep_ha_out();
 
 # Test hooks, for the tests (tests/real_device.py) or a person (HA's Developer
 # tools > Actions, while a test run doesn't hold the knob).
@@ -47,7 +47,7 @@ api:
       then:
         - if:
             condition:
-              lambda: 'return test_run::hold();'
+              lambda: 'return redsmartknob::test_run::hold();'
             then:
               - api.respond:
                   success: true
@@ -61,13 +61,13 @@ api:
       supports_response: only
       then:
         - api.respond:
-            data: !lambda 'test_run::recover().to_json(root);'
+            data: !lambda 'redsmartknob::test_run::recover().to_json(root);'
     # The hold, HA's blocked addresses, and the saved settings.
     - action: test_state
       supports_response: only
       then:
         - api.respond:
-            data: !lambda 'test_run::to_json(root);'
+            data: !lambda 'redsmartknob::test_run::to_json(root);'
     # Call an HA action that returns a response, the way the media browser
     # will (tests/test_fake_ha.py): `limit` and the config entry go as data
     # templates, since HA wants numbers there. The response, or the error, is
@@ -117,16 +117,16 @@ api:
         x: int
         y: int
       then:
-        - lambda: touch_inject::press(id(my_touchscreen), x, y);
+        - lambda: redsmartknob::touch_inject::press(id(my_touchscreen), x, y);
     - action: test_touch_move
       variables:
         x: int
         y: int
       then:
-        - lambda: touch_inject::move(id(my_touchscreen), x, y);
+        - lambda: redsmartknob::touch_inject::move(id(my_touchscreen), x, y);
     - action: test_touch_release
       then:
-        - lambda: touch_inject::release(id(my_touchscreen));
+        - lambda: redsmartknob::touch_inject::release(id(my_touchscreen));
         # The tests wait for this, as for the host build's on_release log.
         - logger.log: "Touch released"
     # A tap, timed on the knob: press at (x, y) for hold_ms, then release.
@@ -138,9 +138,9 @@ api:
         y: int
         hold_ms: int
       then:
-        - lambda: touch_inject::press(id(my_touchscreen), x, y);
+        - lambda: redsmartknob::touch_inject::press(id(my_touchscreen), x, y);
         - delay: !lambda "return hold_ms;"
-        - lambda: touch_inject::release(id(my_touchscreen));
+        - lambda: redsmartknob::touch_inject::release(id(my_touchscreen));
         - logger.log: "Touch released"
     # A whole swipe, timed on the knob: press at (x0, y0), move to (x1, y1) in
     # 20 steps over duration_ms, then release. Sent move by move over the
@@ -154,18 +154,18 @@ api:
         y1: int
         duration_ms: int
       then:
-        - lambda: touch_inject::press(id(my_touchscreen), x0, y0);
+        - lambda: redsmartknob::touch_inject::press(id(my_touchscreen), x0, y0);
         - repeat:
             count: 20
             then:
               - delay: !lambda "return duration_ms / 20;"
               - lambda: |-
                   const int i = iteration + 1;
-                  touch_inject::move(id(my_touchscreen), x0 + (x1 - x0) * i / 20,
-                                     y0 + (y1 - y0) * i / 20);
+                  redsmartknob::touch_inject::move(id(my_touchscreen), x0 + (x1 - x0) * i / 20,
+                                                   y0 + (y1 - y0) * i / 20);
         # Let LVGL read the last position before the finger lifts.
         - delay: 60ms
-        - lambda: touch_inject::release(id(my_touchscreen));
+        - lambda: redsmartknob::touch_inject::release(id(my_touchscreen));
         - logger.log: "Touch released"
     # Several swipes in a row, timed on the knob as test_touch_swipe times one,
     # with gap_ms between them: swipe i goes from (x0[i], y0[i]) to
@@ -193,11 +193,12 @@ api:
               - lambda: |-
                   const int k = iteration / 22, step = iteration % 22;
                   if (step == 0) {
-                    touch_inject::press(id(my_touchscreen), x0[k], y0[k]);
+                    redsmartknob::touch_inject::press(id(my_touchscreen), x0[k], y0[k]);
                   } else if (step == 21) {
-                    touch_inject::release(id(my_touchscreen));
+                    redsmartknob::touch_inject::release(id(my_touchscreen));
                     ESP_LOGD("main", "Touch released");
                   } else {
-                    touch_inject::move(id(my_touchscreen), x0[k] + (x1[k] - x0[k]) * step / 20,
-                                       y0[k] + (y1[k] - y0[k]) * step / 20);
+                    redsmartknob::touch_inject::move(id(my_touchscreen),
+                                                     x0[k] + (x1[k] - x0[k]) * step / 20,
+                                                     y0[k] + (y1[k] - y0[k]) * step / 20);
                   }

@@ -20,7 +20,7 @@
 #include "freertos/semphr.h"
 #include "settings_transfer.h"
 
-namespace settings_transfer {
+namespace redsmartknob::settings_transfer {
 
 static const char SETTINGS_PAGE[] = R"HTML(<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -143,4 +143,4 @@ inline void start_settings_web() {
   base->init();
 }
 
-}  // namespace settings_transfer
+}  // namespace redsmartknob::settings_transfer

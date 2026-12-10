@@ -423,9 +423,10 @@ script:
             - controls_track_name_label
             - time_track_name_label
           text: !lambda |-
-            return media_label_text(track_name);
+            return redsmartknob::media_label_text(track_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, media_label_text(track_name).length() * 200);
+            return std::max<int>(
+                8000, redsmartknob::media_label_text(track_name).length() * 200);
 
   - id: handle_media_artist_changed
     parameters:
@@ -439,9 +440,10 @@ script:
             - controls_track_artist_label
             - time_track_artist_label
           text: !lambda |-
-            return media_label_text(artist_name);
+            return redsmartknob::media_label_text(artist_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, media_label_text(artist_name).length() * 200);
+            return std::max<int>(
+                8000, redsmartknob::media_label_text(artist_name).length() * 200);
 
   - id: handle_media_album_changed
     parameters:
@@ -455,9 +457,10 @@ script:
             - controls_track_album_label
             - time_track_album_label
           text: !lambda |-
-            return media_label_text(album_name);
+            return redsmartknob::media_label_text(album_name);
           anim_duration: !lambda |-
-            return std::max<int>(8000, media_label_text(album_name).length() * 200);
+            return std::max<int>(
+                8000, redsmartknob::media_label_text(album_name).length() * 200);
 
   - id: handle_playlist_shuffle
     parameters:

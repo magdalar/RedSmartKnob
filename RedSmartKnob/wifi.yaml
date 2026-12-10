@@ -17,7 +17,7 @@ esphome:
   on_boot:
     - priority: -100
       then:
-        - lambda: settings_transfer::start_settings_web();
+        - lambda: redsmartknob::settings_transfer::start_settings_web();
 
 # Supports flashing generic firmware, establishing wifi info via webserial.
 improv_serial:

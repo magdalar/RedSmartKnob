@@ -23,7 +23,7 @@
 #include "lvgl.h"
 #include "main_loop.h"
 
-namespace screenshot {
+namespace redsmartknob::screenshot {
 
 class ScreenshotHandler : public AsyncWebHandler {
  public:
@@ -128,12 +128,12 @@ inline void start_screenshot_web() {
   base->init();
 }
 
-}  // namespace screenshot
+}  // namespace redsmartknob::screenshot
 
 #else
 
-namespace screenshot {
+namespace redsmartknob::screenshot {
 inline void start_screenshot_web() {}
-}  // namespace screenshot
+}  // namespace redsmartknob::screenshot
 
 #endif

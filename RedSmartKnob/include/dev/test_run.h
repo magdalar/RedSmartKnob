@@ -27,7 +27,7 @@
 #include "esphome/core/preferences.h"
 #include "settings_transfer.h"
 
-namespace test_run {
+namespace redsmartknob::test_run {
 
 static constexpr const char* TAG = "test_run";
 static constexpr const char* TEST_CLIENT = "red-smart-knob tests";
@@ -219,4 +219,4 @@ inline void to_json(JsonObject root) {
   }
 }
 
-}  // namespace test_run
+}  // namespace redsmartknob::test_run
