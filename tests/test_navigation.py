@@ -91,6 +91,14 @@ async def test_popup_opens_from_page(
     assert device.state_of("current_page") == page
 
 
+async def test_tap_on_the_status_icons_reaches_the_page(device: Device) -> None:
+    # The status icons sit above every page at the bottom edge; a tap there
+    # belongs to the page under them (here: the time page opens the popup).
+    await device.settle(1)
+    await device.tap(180, 350)
+    await device.wait_for_state("currently_active_popup", "media_controls")
+
+
 @pytest.mark.parametrize("page", ["time", "media", "playlists"])
 @pytest.mark.parametrize("dismiss", ["close_button", "swipe_down", "knob"])
 async def test_dismissing_popup_returns_to_page(
