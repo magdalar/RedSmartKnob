@@ -7,19 +7,21 @@
 
 namespace page_order {
 
-// The page the knob passes over: on it, the knob moves through the list
-// instead (lvgl_page_media_browser.yaml). Swipes and the menu still reach it.
-static const char* const KNOB_SKIPS = "browse";
+// A page only the arc menu opens: page steps (knob turns, side swipes) pass
+// over it, as there the knob and swipes move through the list
+// (lvgl_page_media_browser.yaml).
+static const char* const MENU_ONLY = "browse";
 
 // The index `delta` steps from `from` among the first `n` of `pages`, wrapping
-// around. A knob step passes over KNOB_SKIPS.
+// around. A page step passes over MENU_ONLY; moving the selection in a menu
+// opened with a swipe down doesn't.
 inline int step(const std::vector<std::string>& pages, int n, int from,
-                int delta, bool by_knob) {
+                int delta, bool page_step) {
   if (n <= 0) return 0;
   int index = from;
   for (int tries = 0; tries < n; tries++) {
     index = ((index + delta) % n + n) % n;
-    if (!by_knob || pages[index] != KNOB_SKIPS) return index;
+    if (!page_step || pages[index] != MENU_ONLY) return index;
   }
   return from;
 }

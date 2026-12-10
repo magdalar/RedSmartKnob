@@ -377,7 +377,6 @@ script:
                   - script.execute:
                       id: menu_move
                       delta: !lambda 'return delta;'
-                      by_knob: true
                 else:
                   - if:
                       condition:
@@ -385,14 +384,15 @@ script:
                       then:
                         - script.execute: hide_popups
                       else:
-                        # On the browse page, the knob moves through the list.
+                        # On the browse page, the knob moves through the list:
+                        # right (delta -1) goes down it.
                         - if:
                             condition:
                               lambda: 'return id(current_page_enum).current_option() == "browse";'
                             then:
                               - script.execute:
                                   id: media_browser_scroll
-                                  delta: !lambda 'return delta;'
+                                  delta: !lambda 'return -delta;'
                             else:
                               - script.execute:
                                   id: page_step
@@ -461,8 +461,7 @@ script:
                               id(current_page_enum).current_option());
           const int current =
               (it != items.end()) ? std::distance(items.begin(), it) : 0;
-          id(menu_selected) =
-              page_order::step(items, n, current, delta, direction == "FADE");
+          id(menu_selected) = page_order::step(items, n, current, delta, true);
           id(menu_peek) = true;
           id(menu_peek_delay_ms) =
               direction == "FADE" ? ${menu_peek_ms} : ${menu_peek_swipe_ms};
@@ -633,17 +632,16 @@ script:
 
   # Move the menu's selection by `delta` items (the knob), wrapping around.
   # When a page step brought the menu up, the page follows the selection.
-  # A knob step in the menu a page step brought up passes over the browse
-  # page, as page_step does.
+  # In the menu a page step brought up, the selection passes over the browse
+  # page, as page_step does (include/page_order.h).
   - id: menu_move
     parameters:
       delta: int
-      by_knob: bool
     then:
       - lambda: |-
           const int n = std::min<int>(id(menu_items).size(), ${menu_max_items});
           id(menu_selected) = page_order::step(id(menu_items), n, id(menu_selected),
-                                               delta, by_knob && id(menu_peek));
+                                               delta, id(menu_peek));
       - if:
           condition:
             lambda: 'return id(menu_peek);'

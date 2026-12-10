@@ -46,9 +46,10 @@ substitutions:
   icon_music: "\U000F075A"  # mdi:music
   icon_library: "\U000F0BA9"  # mdi:library-shelves (the browse page)
 
-  # The media browser (lvgl_page_media_browser.yaml): its back icon in
+  # The media browser (lvgl_page_media_browser.yaml): its back and close icons in
   # font_icons_large, the rest (and icon_playlist) in font_icons_small.
   icon_back: "\U000F0141"       # mdi:chevron-left
+  icon_close: "\U000F0156"      # mdi:close
   icon_artist: "\U000F0803"     # mdi:account-music
   icon_album: "\U000F0025"      # mdi:album
   icon_track: "\U000F0387"      # mdi:music-note
@@ -100,6 +101,7 @@ font:
       - "${icon_lightbulb}"
       - "${icon_library}"
       - "${icon_back}"
+      - "${icon_close}"
       # help popup (lvgl_page_help.yaml)
       - "${icon_gesture_swipe_down}"
       - "${icon_gesture_swipe_up}"

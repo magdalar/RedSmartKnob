@@ -52,6 +52,8 @@ struct Level {
   std::string id;  // empty: MA's root
   std::string type;
   std::string title;
+  // The artist of what it lists, if one: the artist opened, or the album's.
+  std::string artist;
   std::vector<Item> items;
   bool complete = false;  // every item is loaded
   size_t selected = 0;    // the UI's selected item, kept when going back
@@ -146,7 +148,10 @@ class Browser {
     if (folder != nullptr) {
       this->push_(Source::LIBRARY, folder->media_type, "", item->title);
     } else {
+      const std::string artist =
+          item->type == "artist" ? item->title : item->subtitle;
       this->push_(Source::BROWSE, item->id, item->type, item->title);
+      this->levels_.back().artist = artist;
     }
     return true;
   }
@@ -220,6 +225,14 @@ class Browser {
       } else {
         item.can_play = entry["p"].as<bool>();
         item.can_expand = entry["e"].as<bool>();
+        // An artist's albums, an album's tracks: by that artist. MA titles
+        // tracks "Artist - Track"; the artist goes on its own line instead.
+        item.subtitle = level->artist;
+        const std::string prefix = level->artist + " - ";
+        if (!level->artist.empty() && item.title.size() > prefix.size() &&
+            item.title.compare(0, prefix.size(), prefix) == 0) {
+          item.title.erase(0, prefix.size());
+        }
       }
       // At MA's root, only the library folders: the rest are HA's media
       // sources, whose thumbnails need HA's auth.
