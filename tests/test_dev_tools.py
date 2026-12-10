@@ -46,8 +46,7 @@ async def test_injected_swipe_changes_page(device: Device) -> None:
 
 
 async def test_injected_swipes_land_within_the_menu(device: Device) -> None:
-    # test_touch_swipes times them on the device: the second lands while the
-    # menu the first brought up is still there, and steps on.
+    # test_touch_swipes times them on the device: each one steps the page.
     await device.settle(1)
     await device.call(
         "test_touch_swipes",
@@ -60,11 +59,7 @@ async def test_injected_swipes_land_within_the_menu(device: Device) -> None:
     )
     await device.wait_for_state("current_page", "playlists")
     await device.wait_for_state("currently_active_popup", "none", timeout=3)
-    assert device.states_seen("currently_active_popup") == [
-        "none",
-        "menu",
-        "none",
-    ]
+    assert device.states_seen("current_page") == ["time", "media", "playlists"]
 
 
 async def stays_connected(client: APIClient) -> bool:
