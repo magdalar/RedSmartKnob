@@ -17,7 +17,10 @@ lvgl:
       on_swipe_down:
         - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
         - script.execute: show_menu_popup
-      on_click:
+      # A double tap, not a single one: a swipe down that LVGL doesn't take as
+      # a gesture (from the very top edge, say) still ends in a click, which
+      # would open the controls instead of the menu.
+      on_double_click:
         - script.execute:
             id: show_media_controls_popup
             direction: "UP"

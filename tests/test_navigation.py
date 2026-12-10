@@ -67,9 +67,9 @@ async def test_swipes_change_page(device: Device) -> None:
 @pytest.mark.parametrize(
     ("page", "opener"),
     [
-        ("time", "tap"),
+        ("time", "double_tap"),
         ("time", "swipe_up"),
-        ("media", "tap"),
+        ("media", "double_tap"),
         ("media", "swipe_up"),
         ("playlists", "swipe_up"),
         ("light_fan", "swipe_up"),
@@ -83,19 +83,48 @@ async def test_popup_opens_from_page(
         await enable_light_fan_page(device)
     await go_to(device, page)
     await device.settle(0.6)
-    if opener == "tap":
-        await device.tap(180, 180)
+    if opener == "double_tap":
+        await device.double_tap(180, 180)
     else:
         await device.swipe(*SWIPE_UP)
     await device.wait_for_state("currently_active_popup", "media_controls")
     assert device.state_of("current_page") == page
 
 
+@pytest.mark.parametrize("page", ["time", "media"])
+async def test_single_tap_leaves_the_page_alone(
+    device: Device, page: str
+) -> None:
+    # Only a double tap opens the controls popup.
+    await device.settle(1)
+    await go_to(device, page)
+    await device.settle(0.6)
+    await device.tap(180, 180)
+    await device.settle(1)
+    assert device.state_of("currently_active_popup") == "none"
+
+
+@pytest.mark.parametrize("page", ["time", "media"])
+async def test_slow_drag_down_from_the_top_isnt_a_tap(
+    device: Device, page: str
+) -> None:
+    # Too slow or short for LVGL to take as a swipe, it still ends in a click:
+    # that mustn't open the controls (it used to, for a swipe down meant for
+    # the menu).
+    await device.settle(1)
+    await go_to(device, page)
+    await device.settle(0.6)
+    await device.swipe((180, 4), (180, 40), duration=1.0)
+    await device.settle(1)
+    assert device.state_of("currently_active_popup") == "none"
+
+
 async def test_tap_on_the_status_icons_reaches_the_page(device: Device) -> None:
     # The status icons sit above every page at the bottom edge; a tap there
-    # belongs to the page under them (here: the time page opens the popup).
+    # belongs to the page under them (here: a double tap on the time page
+    # opens the popup).
     await device.settle(1)
-    await device.tap(180, 350)
+    await device.double_tap(180, 350)
     await device.wait_for_state("currently_active_popup", "media_controls")
 
 

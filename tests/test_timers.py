@@ -75,7 +75,7 @@ async def test_idle_timeout_returns_to_idle_page(
 async def test_idle_timeout_closes_popup(device: Device) -> None:
     await set_number(device, "idle_timeout_delay", 2)
     await device.knob_to_page("media")
-    await device.tap(180, 180)
+    await device.double_tap(180, 180)
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.wait_for_state("currently_active_popup", "none", timeout=6)
     await device.wait_for_state("current_page", "time")
@@ -95,15 +95,16 @@ async def test_screen_timeout_and_touch_wake(device: Device) -> None:
     assert device.state_of("display_backlight") is True
     await screen_times_out(device)
 
-    # A tap wakes the screen, and doesn't press what it landed on: on the
-    # time page, a tap opens the controls popup.
-    await device.tap(180, 180)
+    # A double tap wakes the screen, and doesn't press what it landed on: on
+    # the time page, a double tap opens the controls popup. (The first tap
+    # wakes it; the second alone is a single tap.)
+    await device.double_tap(180, 180)
     await device.wait_for_state("display_backlight", True)
     await device.settle(1)
     assert device.state_of("currently_active_popup") == "none"
 
     # Once awake, taps work as usual.
-    await device.tap(180, 180)
+    await device.double_tap(180, 180)
     await device.wait_for_state("currently_active_popup", "media_controls")
 
 
@@ -185,5 +186,6 @@ async def test_backlight_switched_from_ha(device: Device) -> None:
     device.client.light_command(key, state=True)
     await device.wait_for_state("display_backlight", True)
     await device.settle(0.5)
-    await device.tap(180, 180)  # the UI runs again: the tap opens the popup
+    # The UI runs again: a double tap opens the popup.
+    await device.double_tap(180, 180)
     await device.wait_for_state("currently_active_popup", "media_controls")
