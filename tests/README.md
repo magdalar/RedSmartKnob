@@ -92,8 +92,9 @@ media page. Any path outside `/art/` is a 404.
 
 ## Running
 
-Needs a C++ compiler, SDL2 headers and Xvfb (`apt install build-essential
-libsdl2-dev xvfb`), uv, and a venv with `requirements.txt`. From the repo root:
+Needs a C++ compiler, CMake, SDL2 headers and Xvfb (`apt install
+build-essential cmake libsdl2-dev xvfb`), uv, and a venv with
+`requirements.txt`. From the repo root:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
@@ -259,9 +260,44 @@ Things worth knowing:
 ## C++ unit tests
 
 `tests/cpp/*_test.cpp` test the helpers in `RedSmartKnob/include/` on their
-own, where the host tests can't easily reach every case (like the timestamp
-parser in `media_position.h`). `scripts/test.sh` builds each with `g++` and
-runs it; a test is a plain program that exits non-zero on a failure.
+own, with [GoogleTest](https://google.github.io/googletest/) and gMock
+matchers, where the host tests can't easily reach every case: the timestamp
+parser in `media_position.h`, the label cap in `media_label_text.h`, odd and
+malformed files for `settings_transfer.h`, and the hold, block list and
+recovery in `dev/test_run.h`, and the touch sequence in
+`dev/touch_inject.h`. The host tests cover the same code end to end
+(`test_settings_transfer.py`, `test_dev_tools.py`).
+
+`scripts/test.sh` builds them with CMake (`tests/cpp/CMakeLists.txt`) in
+`tests/cpp/build/` and runs them with `ctest`. CMake fetches GoogleTest and
+ArduinoJson on the first build, so it needs network access then. To run them
+on their own:
+
+```bash
+cmake -S tests/cpp -B tests/cpp/build && cmake --build tests/cpp/build -j
+ctest --test-dir tests/cpp/build --output-on-failure    # or run one binary:
+tests/cpp/build/settings_transfer_test --gtest_filter='*Renamed*'
+```
+
+Each `<name>_test.cpp` becomes its own test program; a new file needs no
+CMake change.
+
+The helpers include ESPHome headers, which don't build outside ESPHome. The
+tests compile against `tests/cpp/esphome_stubs/` instead: small stand-ins for
+just the ESPHome classes the helpers use (entities, `App`, preferences, the
+API server, the touchscreen), with the same names and signatures, which a test
+fills in and inspects. ArduinoJson is the real library, at the version ESPHome
+pins (update it in `CMakeLists.txt` when an ESPHome upgrade changes it).
+
+- When a helper starts using more of ESPHome, add it to the stubs, matching
+  ESPHome's signature; the host build checks the helper against the real
+  thing.
+- `settings_web.h`, `dev/main_loop.h`, `dev/screenshot_web.h` and
+  `dev/test_run_web.h` have no unit tests: they're HTTP handlers and FreeRTOS
+  hand-offs with little logic of their own, and stubbing the web server would
+  test the stubs more than the code. The host build has no HTTP server, so
+  only `--device` runs reach them (`real_device.py` uses `/settings.json`,
+  `/screenshot.bmp` and `/test`).
 
 ## TODO
 

@@ -110,8 +110,8 @@ Follow the Flash links to install.
   - `git` and GNU `patch` (the Opus codec pulled in by sendspin patches its
     sources at build time and fails with "'patch' command not found" without it)
   - `esptool` (bundled with ESPHome) and USB access to the device, for flashing
-  - For the tests: a C++ compiler, SDL2 and Xvfb (on Debian/Ubuntu:
-    `apt install build-essential libsdl2-dev xvfb`), and a Python venv with
+  - For the tests: a C++ compiler, CMake, SDL2 and Xvfb (on Debian/Ubuntu:
+    `apt install build-essential cmake libsdl2-dev xvfb`), and a Python venv with
     `tests/requirements.txt`
 
 ESPHome downloads the ESP-IDF toolchain on first build (about 2 GB in
