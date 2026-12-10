@@ -10,3 +10,5 @@ esphome.*.yaml
 # UI test screenshots and logs from the last run
 tests/output/
 __pycache__/
+# C++ unit test build (scripts/test.sh)
+tests/cpp/build/

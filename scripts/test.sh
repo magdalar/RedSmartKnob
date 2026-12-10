@@ -48,6 +48,7 @@ firmware=tests/host/.esphome/knob-host
 missing=()
 command -v uvx > /dev/null || missing+=(uv)
 command -v g++ > /dev/null || missing+=("g++ (build-essential)")
+command -v cmake > /dev/null || missing+=(cmake)
 command -v sdl2-config > /dev/null || missing+=("sdl2-config (libsdl2-dev)")
 command -v Xvfb > /dev/null || missing+=("Xvfb (xvfb)")
 [ -x "$PYTHON" ] || missing+=("$PYTHON with tests/requirements.txt")
@@ -101,19 +102,21 @@ if [ "$devices" -eq 1 ]; then
 fi
 
 echo "== C++ unit tests"
-# Plain programs over RedSmartKnob/include/, no test framework yet.
-bin="$(mktemp -d)"
-for test in tests/cpp/*_test.cpp; do
-  exe="$bin/$(basename "$test" .cpp)"
-  if g++ -std=c++20 -Wall -Wextra -Werror -I RedSmartKnob/include \
-    "$test" -o "$exe" && "$exe"; then
-    echo "ok    $test"
-  else
-    echo "FAIL  $test"
-    failed+=("$test")
-  fi
-done
-rm -rf "${bin:?}"
+# GoogleTest programs over RedSmartKnob/include/ (tests/cpp/CMakeLists.txt).
+# The build stays in tests/cpp/build, so later runs only rebuild what changed.
+cpp_build=tests/cpp/build
+cpp_log="$(mktemp)"
+if cmake -S tests/cpp -B "$cpp_build" > "$cpp_log" 2>&1 \
+  && cmake --build "$cpp_build" -j "$(nproc)" > "$cpp_log" 2>&1 \
+  && ctest --test-dir "$cpp_build" -j "$(nproc)" --output-on-failure \
+    > "$cpp_log" 2>&1; then
+  echo "ok    tests/cpp ($(sed -n 's/.*failed out of //p' "$cpp_log") tests)"
+else
+  echo "FAIL  tests/cpp"
+  sed 's/^/      /' "$cpp_log"
+  failed+=(tests/cpp)
+fi
+rm -f "$cpp_log"
 
 echo "== compile host"
 cache="$(esphome --cache-dir)"
