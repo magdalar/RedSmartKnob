@@ -125,7 +125,7 @@ api:
               ESP_LOGW("test_hooks", "Unknown media browser command: %s",
                        command.c_str());
             }
-    # The media browser's levels, and up to 20 of the current level's items
+    # The media browser's levels, and up to 8 of the current level's items
     # from `start`.
     - action: test_media_browser_state
       supports_response: only
