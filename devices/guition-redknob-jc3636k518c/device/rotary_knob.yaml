@@ -6,6 +6,13 @@ external_components:
     components: [rotary_encoder_custom]
     refresh: 1d
 
+esphome:
+  on_boot:
+    # The help popup's gesture guide mentions the knob (ui_loop.yaml).
+    - priority: 600
+      then:
+        - lambda: 'id(device_has_knob) = true;'
+
 globals:
   - id: rotary_encoder_diff
     type: int

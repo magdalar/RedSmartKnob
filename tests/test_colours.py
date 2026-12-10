@@ -37,6 +37,7 @@ MASKS = {
     "light_fan": (),
     "popup": ((138, 137, 250, 155),),
     "menu": (),
+    "help": (),
 }
 
 # Labels in large text, which WCAG holds to 3:1 rather than 4.5:1.
@@ -67,6 +68,7 @@ LABELS = {
         "volume": (136, 286, 222, 306),
     },
     "menu": {},
+    "help": {"title": (124, 46, 236, 76), "row": (102, 170, 238, 192)},
 }
 
 
@@ -92,8 +94,12 @@ async def test_theme(device: Device, check_screen, theme: str) -> None:
     await device.settle(2)
 
     low = []
-    for view in ("time", "media", "playlists", "light_fan", "popup", "menu"):
-        if view == "menu":
+    views = ("time", "media", "playlists", "light_fan", "popup", "menu", "help")
+    for view in views:
+        if view == "help":
+            device.press_button("show_gesture_guide")
+            await device.wait_for_state("currently_active_popup", "help")
+        elif view == "menu":
             # From the popup: the knob closes it, then swipe down on the page.
             await device.call("test_knob_left")
             await device.wait_for_state("currently_active_popup", "none")

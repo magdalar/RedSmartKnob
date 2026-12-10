@@ -34,6 +34,14 @@ Once flashed, be sure to:
   - Enable "Allow the device to perform Home Assistant actions" from the ESPHome integration overview. [Screenshot](screenshots/homeassistant-perform-actions.png)
   - Configure the device in Home Assistant, to set the relevant entity ids. The device will reboot to enact the changes.
 
+### Gestures
+
+Swipe down for the menu, swipe up for the media controls, and swipe sideways
+(or turn the knob) to change page. A new knob shows this as a gesture guide when
+it boots, until you close it with a tap, a swipe or a knob turn (the idle
+timeout leaves it up, though the screen still turns off). The "Show
+Gesture Guide" button in Home Assistant brings it back.
+
 ### Saving and restoring settings
 
 Open `http://<device address>/settings` in a browser on the same network to
