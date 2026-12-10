@@ -19,6 +19,7 @@
 // calls per set of script parameter types, so every call goes through the one
 // script, media_browser_call.
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -28,7 +29,7 @@
 
 namespace media_browser {
 
-static const char *const TAG = "media_browser";
+static const char* const TAG = "media_browser";
 
 // Items per call: a page is about 8 KB as JSON.
 static constexpr int PAGE_SIZE = 30;
@@ -53,6 +54,7 @@ struct Level {
   std::string title;
   std::vector<Item> items;
   bool complete = false;  // every item is loaded
+  size_t selected = 0;    // the UI's selected item, kept when going back
 };
 
 // A page to load: which level, from where.
@@ -69,29 +71,29 @@ struct Request {
 // get_library lists them by. Podcasts are left out: MA lists none here, and
 // browse_media can't open their episodes (#41).
 struct Folder {
-  const char *id;
-  const char *media_type;
+  const char* id;
+  const char* media_type;
 };
 static constexpr Folder FOLDERS[] = {
     {"artists", "artist"},     {"albums", "album"}, {"tracks", "track"},
     {"playlists", "playlist"}, {"radio", "radio"},  {"audiobooks", "audiobook"},
 };
 
-inline const Folder *find_folder(const std::string &id) {
-  for (const Folder &folder : FOLDERS) {
+inline const Folder* find_folder(const std::string& id) {
+  for (const Folder& folder : FOLDERS) {
     if (id == folder.id) return &folder;
   }
   return nullptr;
 }
 
 inline std::string json_string(JsonVariantConst value) {
-  return value.is<const char *>() ? value.as<const char *>() : "";
+  return value.is<const char*>() ? value.as<const char*>() : "";
 }
 
 // A response template that cuts one browse_media level to a page of items in
 // short form: {t: title, id, ty: content type, p: can play, e: can expand,
 // img: thumbnail}, with the level's title and item count.
-inline std::string browse_template(const std::string &entity, int offset) {
+inline std::string browse_template(const std::string& entity, int offset) {
   const std::string from = std::to_string(offset);
   const std::string to = std::to_string(offset + PAGE_SIZE);
   return "{%- set r = response['" + entity +
@@ -122,7 +124,7 @@ inline std::string library_template() {
 }
 
 // What can be opened among library items: the rest only play.
-inline bool library_type_expands(const std::string &media_type) {
+inline bool library_type_expands(const std::string& media_type) {
   return media_type == "artist" || media_type == "album" ||
          media_type == "playlist";
 }
@@ -137,9 +139,10 @@ class Browser {
 
   // Open the item at `index` on the current level, if it opens.
   bool open(size_t index) {
-    const Item *item = this->item(index);
+    const Item* item = this->item(index);
     if (item == nullptr || !item->can_expand) return false;
-    const Folder *folder = this->levels_.size() == 1 ? find_folder(item->id) : nullptr;
+    const Folder* folder =
+        this->levels_.size() == 1 ? find_folder(item->id) : nullptr;
     if (folder != nullptr) {
       this->push_(Source::LIBRARY, folder->media_type, "", item->title);
     } else {
@@ -159,7 +162,7 @@ class Browser {
   // Ask for the current level's next page, unless it is all loaded or a page
   // is already on its way.
   bool more() {
-    Level *level = this->top_();
+    Level* level = this->top_();
     if (level == nullptr || level->complete || this->loading()) return false;
     this->want_(*level);
     return true;
@@ -167,23 +170,23 @@ class Browser {
 
   // The call to make now, if one is wanted and none is in flight; it is then
   // in flight until on_response, on_error or on_timeout with its seq.
-  const Request *start_next() {
+  const Request* start_next() {
     if (this->in_flight_.seq != 0 || this->wanted_.seq == 0) return nullptr;
-    const Level *level = this->top_();
+    const Level* level = this->top_();
     if (level == nullptr || level->serial != this->wanted_.level) {
       this->wanted_ = {};  // for a level that has been left
       return nullptr;
     }
     this->in_flight_ = this->wanted_;
     this->wanted_ = {};
-    ESP_LOGD(TAG, "Call %u: %s '%s' from %d", (unsigned) this->in_flight_.seq,
+    ESP_LOGD(TAG, "Call %u: %s '%s' from %d", (unsigned)this->in_flight_.seq,
              this->in_flight_.source == Source::LIBRARY ? "library" : "browse",
              this->in_flight_.id.c_str(), this->in_flight_.offset);
     return &this->in_flight_;
   }
 
   // The call in flight; valid while one is (seq != 0).
-  const Request &in_flight() const { return this->in_flight_; }
+  const Request& in_flight() const { return this->in_flight_; }
 
   // A call's reply, as on_success gets it: {"response": what the template
   // rendered}. HA sends that as an object, or as JSON text when it holds
@@ -191,12 +194,12 @@ class Browser {
   // the call in flight: a late reply, which changes nothing.
   bool on_response(uint32_t seq, JsonObjectConst message) {
     if (!this->finish_(seq)) return false;
-    Level *level = this->level_for_reply_();
+    Level* level = this->level_for_reply_();
     if (level == nullptr) return true;
     JsonDocument doc;
     JsonVariantConst page = message["response"];
-    if (page.is<const char *>()) {
-      DeserializationError err = deserializeJson(doc, page.as<const char *>());
+    if (page.is<const char*>()) {
+      DeserializationError err = deserializeJson(doc, page.as<const char*>());
       if (err) {
         this->fail_(*level, std::string("Bad reply: ") + err.c_str());
         return true;
@@ -227,22 +230,25 @@ class Browser {
       level->items.push_back(std::move(item));
     }
     if (level->source == Source::BROWSE) {
-      if (level->id.empty() || level->title.empty()) level->title = json_string(page["title"]);
+      if (level->id.empty() || level->title.empty())
+        level->title = json_string(page["title"]);
       // The root is one page: it is filtered, so its count isn't the total.
-      level->complete = level->id.empty() ||
-                        this->done_.offset + (int) items.size() >= page["total"].as<int>();
+      level->complete =
+          level->id.empty() ||
+          this->done_.offset + (int)items.size() >= page["total"].as<int>();
     } else {
-      level->complete = (int) items.size() < PAGE_SIZE;
+      level->complete = (int)items.size() < PAGE_SIZE;
     }
-    ESP_LOGD(TAG, "Call %u: %d items, %d in '%s'%s", (unsigned) seq, (int) items.size(),
-             (int) level->items.size(), level->title.c_str(), level->complete ? ", all" : "");
+    ESP_LOGD(TAG, "Call %u: %d items, %d in '%s'%s", (unsigned)seq,
+             (int)items.size(), (int)level->items.size(), level->title.c_str(),
+             level->complete ? ", all" : "");
     return true;
   }
 
   // As on_response, for a call that failed.
-  bool on_error(uint32_t seq, const std::string &error) {
+  bool on_error(uint32_t seq, const std::string& error) {
     if (!this->finish_(seq)) return false;
-    Level *level = this->level_for_reply_();
+    Level* level = this->level_for_reply_();
     if (level != nullptr) this->fail_(*level, error);
     return true;
   }
@@ -250,45 +256,66 @@ class Browser {
   // As on_response, for a call that got no reply in time.
   bool on_timeout(uint32_t seq) {
     if (seq == 0 || seq != this->in_flight_.seq) return false;
-    ESP_LOGW(TAG, "Call %u: no reply", (unsigned) seq);
+    ESP_LOGW(TAG, "Call %u: no reply", (unsigned)seq);
     return this->on_error(seq, "No reply from Home Assistant");
   }
 
   // The current level, or null before open_root.
-  const Level *top() const { return this->levels_.empty() ? nullptr : &this->levels_.back(); }
+  const Level* top() const {
+    return this->levels_.empty() ? nullptr : &this->levels_.back();
+  }
   size_t depth() const { return this->levels_.size(); }
 
-  const Item *item(size_t index) const {
-    const Level *level = this->top();
-    return level != nullptr && index < level->items.size() ? &level->items[index] : nullptr;
+  const Item* item(size_t index) const {
+    const Level* level = this->top();
+    return level != nullptr && index < level->items.size()
+               ? &level->items[index]
+               : nullptr;
+  }
+
+  // Select the current level's item at `index`, kept within its items.
+  // Returns the selected index.
+  size_t select(int index) {
+    Level* level = this->top_();
+    if (level == nullptr) return 0;
+    const int last = (int)level->items.size() - 1;
+    level->selected = (size_t)std::max(0, std::min(index, last));
+    return level->selected;
+  }
+
+  size_t selected() const {
+    const Level* level = this->top();
+    return level == nullptr ? 0 : level->selected;
   }
 
   // A page of the current level is wanted or on its way.
   bool loading() const {
-    const Level *level = this->top();
+    const Level* level = this->top();
     if (level == nullptr) return false;
     return (this->wanted_.seq != 0 && this->wanted_.level == level->serial) ||
-           (this->in_flight_.seq != 0 && this->in_flight_.level == level->serial);
+           (this->in_flight_.seq != 0 &&
+            this->in_flight_.level == level->serial);
   }
 
   // Why the current level's last page didn't load; empty if it did.
-  const std::string &error() const { return this->error_; }
+  const std::string& error() const { return this->error_; }
 
   // For the tests (dev_tools.yaml): the levels' titles, and the current level
   // with up to 20 of its items from `start` (API responses are kept short).
   void to_json(JsonObject root, size_t start) const {
     JsonArray path = root["path"].to<JsonArray>();
-    for (const Level &level : this->levels_) path.add(level.title);
+    for (const Level& level : this->levels_) path.add(level.title);
     root["loading"] = this->loading();
     root["error"] = this->error_;
-    const Level *level = this->top();
+    const Level* level = this->top();
     if (level == nullptr) return;
     root["source"] = level->source == Source::LIBRARY ? "library" : "browse";
     root["complete"] = level->complete;
     root["count"] = level->items.size();
+    root["selected"] = level->selected;
     JsonArray items = root["items"].to<JsonArray>();
     for (size_t i = start; i < level->items.size() && i < start + 20; i++) {
-      const Item &item = level->items[i];
+      const Item& item = level->items[i];
       JsonObject entry = items.add<JsonObject>();
       entry["title"] = item.title;
       entry["subtitle"] = item.subtitle;
@@ -301,9 +328,12 @@ class Browser {
   }
 
  protected:
-  Level *top_() { return this->levels_.empty() ? nullptr : &this->levels_.back(); }
+  Level* top_() {
+    return this->levels_.empty() ? nullptr : &this->levels_.back();
+  }
 
-  void push_(Source source, const std::string &id, const std::string &type, const std::string &title) {
+  void push_(Source source, const std::string& id, const std::string& type,
+             const std::string& title) {
     Level level;
     level.serial = ++this->next_serial_;
     level.source = source;
@@ -315,21 +345,21 @@ class Browser {
     this->want_(this->levels_.back());
   }
 
-  void want_(const Level &level) {
+  void want_(const Level& level) {
     this->wanted_ = {};
     this->wanted_.seq = ++this->next_seq_;
     this->wanted_.level = level.serial;
     this->wanted_.source = level.source;
     this->wanted_.id = level.id;
     this->wanted_.type = level.type;
-    this->wanted_.offset = (int) level.items.size();
+    this->wanted_.offset = (int)level.items.size();
     this->error_.clear();
   }
 
   // Ends the call `seq`, if it is the one in flight.
   bool finish_(uint32_t seq) {
     if (seq == 0 || seq != this->in_flight_.seq) {
-      ESP_LOGD(TAG, "Call %u: late reply, dropped", (unsigned) seq);
+      ESP_LOGD(TAG, "Call %u: late reply, dropped", (unsigned)seq);
       return false;
     }
     this->done_ = this->in_flight_;
@@ -338,18 +368,20 @@ class Browser {
   }
 
   // The level the call just finished was for, or null if it has been left.
-  Level *level_for_reply_() {
-    Level *level = this->top_();
+  Level* level_for_reply_() {
+    Level* level = this->top_();
     if (level == nullptr || level->serial != this->done_.level ||
-        (int) level->items.size() != this->done_.offset) {
-      ESP_LOGD(TAG, "Call %u: level left, reply dropped", (unsigned) this->done_.seq);
+        (int)level->items.size() != this->done_.offset) {
+      ESP_LOGD(TAG, "Call %u: level left, reply dropped",
+               (unsigned)this->done_.seq);
       return nullptr;
     }
     return level;
   }
 
-  void fail_(Level &level, const std::string &error) {
-    ESP_LOGW(TAG, "Loading '%s' failed: %s", level.title.c_str(), error.c_str());
+  void fail_(Level& level, const std::string& error) {
+    ESP_LOGW(TAG, "Loading '%s' failed: %s", level.title.c_str(),
+             error.c_str());
     this->error_ = error;
   }
 
@@ -362,7 +394,7 @@ class Browser {
   std::string error_;
 };
 
-inline Browser &browser() {
+inline Browser& browser() {
   static Browser instance;
   return instance;
 }

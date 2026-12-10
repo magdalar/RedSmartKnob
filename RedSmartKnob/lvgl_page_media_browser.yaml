@@ -1,0 +1,272 @@
+# LVGL page for browsing Music Assistant's library (media_browser.yaml,
+# issue #41). Work in progress.
+#
+# A list of the current level's items, five rows at a time, with the selected
+# one in the middle. On this page the knob moves the selection (not the page);
+# tapping a row opens it, or plays it if it doesn't open; a long press plays
+# it; tapping the title goes back a level. Swipes work as on the other pages.
+#
+# The rows are fixed slots (media_browser_row_N); media_browser_render fills
+# them from media_browser::browser().
+
+substitutions:
+  media_browser_rows: "5"
+  # Load the next page when the selection gets this close to the end.
+  media_browser_prefetch: "8"
+
+.media_browser_row: &media_browser_row
+  align: CENTER
+  height: 44
+  radius: 22
+  pad_left: 14
+  pad_right: 14
+  pad_top: 0
+  pad_bottom: 0
+  bg_opa: TRANSP
+  border_width: 0
+  scrollable: false
+  layout:
+    type: flex
+    flex_flow: ROW
+    flex_align_cross: CENTER
+    pad_column: 8
+
+lvgl:
+  pages:
+    - id: page_media_browser
+      styles: rsk_page_bg
+      on_load:
+        - if:
+            condition:
+              lambda: 'return media_browser::browser().depth() == 0;'
+            then:
+              - script.execute: media_browser_open_root
+        - script.execute: media_browser_render
+      on_swipe_right:
+        - script.execute: navigate_right_swipe
+      on_swipe_left:
+        - script.execute: navigate_left_swipe
+      on_swipe_up:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute:
+            id: show_media_controls_popup
+            direction: "UP"
+      on_swipe_down:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute: show_menu_popup
+      widgets:
+        # The level's title; tap it to go back.
+        - obj:
+            id: media_browser_header
+            align: TOP_MID
+            y: 22
+            width: 220
+            height: 40
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            layout:
+              type: flex
+              flex_flow: ROW
+              flex_align_main: CENTER
+              flex_align_cross: CENTER
+              pad_column: 4
+            on_click:
+              - script.execute: media_browser_back
+            widgets:
+              - label:
+                  id: media_browser_back_icon
+                  styles: rsk_font_color
+                  text_font: font_icons_large
+                  text: "${icon_back}"
+                  hidden: true
+              - label:
+                  id: media_browser_title
+                  styles: rsk_font_color
+                  width: SIZE_CONTENT
+                  max_width: 180
+                  long_mode: DOT
+                  text: ""
+        - obj:
+            <<: *media_browser_row
+            id: media_browser_row_0
+            y: -96
+            width: 230
+            on_click:
+              - script.execute: {id: media_browser_tap, row: 0}
+            on_long_press:
+              - script.execute: {id: media_browser_long_press, row: 0}
+            widgets:
+              - label: {id: media_browser_icon_0, styles: rsk_font_color2, text_font: font_icons_small, text: ""}
+              - label: {id: media_browser_text_0, styles: rsk_font_color, flex_grow: 1, long_mode: DOT, text_align: LEFT, text: ""}
+        - obj:
+            <<: *media_browser_row
+            id: media_browser_row_1
+            y: -48
+            width: 290
+            on_click:
+              - script.execute: {id: media_browser_tap, row: 1}
+            on_long_press:
+              - script.execute: {id: media_browser_long_press, row: 1}
+            widgets:
+              - label: {id: media_browser_icon_1, styles: rsk_font_color2, text_font: font_icons_small, text: ""}
+              - label: {id: media_browser_text_1, styles: rsk_font_color, flex_grow: 1, long_mode: DOT, text_align: LEFT, text: ""}
+        - obj:
+            <<: *media_browser_row
+            id: media_browser_row_2
+            y: 0
+            width: 310
+            styles: rsk_bg_accent
+            bg_opa: COVER
+            on_click:
+              - script.execute: {id: media_browser_tap, row: 2}
+            on_long_press:
+              - script.execute: {id: media_browser_long_press, row: 2}
+            widgets:
+              - label: {id: media_browser_icon_2, styles: rsk_font_color_on_accent, text_font: font_icons_small, text: ""}
+              - label: {id: media_browser_text_2, styles: rsk_font_color_on_accent, flex_grow: 1, long_mode: DOT, text_align: LEFT, text: ""}
+        - obj:
+            <<: *media_browser_row
+            id: media_browser_row_3
+            y: 48
+            width: 290
+            on_click:
+              - script.execute: {id: media_browser_tap, row: 3}
+            on_long_press:
+              - script.execute: {id: media_browser_long_press, row: 3}
+            widgets:
+              - label: {id: media_browser_icon_3, styles: rsk_font_color2, text_font: font_icons_small, text: ""}
+              - label: {id: media_browser_text_3, styles: rsk_font_color, flex_grow: 1, long_mode: DOT, text_align: LEFT, text: ""}
+        - obj:
+            <<: *media_browser_row
+            id: media_browser_row_4
+            y: 96
+            width: 230
+            on_click:
+              - script.execute: {id: media_browser_tap, row: 4}
+            on_long_press:
+              - script.execute: {id: media_browser_long_press, row: 4}
+            widgets:
+              - label: {id: media_browser_icon_4, styles: rsk_font_color2, text_font: font_icons_small, text: ""}
+              - label: {id: media_browser_text_4, styles: rsk_font_color, flex_grow: 1, long_mode: DOT, text_align: LEFT, text: ""}
+        # Loading, an error, or an empty level.
+        - label:
+            id: media_browser_status
+            styles: rsk_font_color2
+            text_font: theme_font_small
+            align: BOTTOM_MID
+            y: -40
+            width: 220
+            long_mode: DOT
+            text: ""
+
+script:
+  # Show the current level: its title, the rows around the selection, and
+  # whether it is loading.
+  - id: media_browser_render
+    then:
+      - lambda: |-
+          auto& browser = media_browser::browser();
+          const media_browser::Level* level = browser.top();
+          lv_label_set_text(id(media_browser_title),
+                            level != nullptr ? level->title.c_str() : "");
+          if (browser.depth() > 1)
+            lv_obj_clear_flag(id(media_browser_back_icon), LV_OBJ_FLAG_HIDDEN);
+          else
+            lv_obj_add_flag(id(media_browser_back_icon), LV_OBJ_FLAG_HIDDEN);
+
+          lv_obj_t* rows[] = {id(media_browser_row_0), id(media_browser_row_1),
+                              id(media_browser_row_2), id(media_browser_row_3),
+                              id(media_browser_row_4)};
+          lv_obj_t* icons[] = {id(media_browser_icon_0), id(media_browser_icon_1),
+                               id(media_browser_icon_2), id(media_browser_icon_3),
+                               id(media_browser_icon_4)};
+          lv_obj_t* texts[] = {id(media_browser_text_0), id(media_browser_text_1),
+                               id(media_browser_text_2), id(media_browser_text_3),
+                               id(media_browser_text_4)};
+          auto icon_for = [](const media_browser::Item& item) -> const char* {
+            const std::string& t = item.type;
+            if (t == "artist") return "${icon_artist}";
+            if (t == "album") return "${icon_album}";
+            if (t == "track") return "${icon_track}";
+            if (t == "playlist") return "${icon_playlist}";
+            if (t == "radio") return "${icon_radio}";
+            if (t == "audiobook") return "${icon_audiobook}";
+            return item.can_expand ? "${icon_folder}" : "${icon_track}";
+          };
+          const int selected = (int) browser.selected();
+          const int middle = ${media_browser_rows} / 2;
+          for (int row = 0; row < ${media_browser_rows}; row++) {
+            const media_browser::Item* item = browser.item(selected + row - middle);
+            if (selected + row - middle < 0) item = nullptr;
+            if (item == nullptr) {
+              lv_obj_add_flag(rows[row], LV_OBJ_FLAG_HIDDEN);
+              continue;
+            }
+            lv_obj_clear_flag(rows[row], LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(icons[row], icon_for(*item));
+            lv_label_set_text(texts[row], item->title.c_str());
+          }
+
+          std::string status;
+          if (!browser.error().empty())
+            status = browser.error();
+          else if (browser.loading())
+            status = "Loading";
+          else if (level != nullptr && level->items.empty())
+            status = "Nothing here";
+          lv_label_set_text(id(media_browser_status), status.c_str());
+
+  # Move the selection by `delta` rows (the knob, on this page), and load the
+  # next page before the end comes into view.
+  - id: media_browser_scroll
+    parameters:
+      delta: int
+    then:
+      - lambda: |-
+          auto& browser = media_browser::browser();
+          browser.select((int) browser.selected() + delta);
+          const media_browser::Level* level = browser.top();
+          if (level != nullptr &&
+              browser.selected() + ${media_browser_prefetch} >= level->items.size())
+            id(media_browser_more)->execute();
+      - script.execute: reset_idle_timer
+      - script.execute: media_browser_render
+
+  # A tap on a row: open the item, or play it if it doesn't open.
+  - id: media_browser_tap
+    parameters:
+      row: int
+    then:
+      - lambda: |-
+          auto& browser = media_browser::browser();
+          const int index = (int) browser.selected() + row - ${media_browser_rows} / 2;
+          const media_browser::Item* item = index >= 0 ? browser.item(index) : nullptr;
+          if (item == nullptr) return;
+          browser.select(index);
+          if (item->can_expand) {
+            id(media_browser_open)->execute(index);
+          } else if (item->can_play) {
+            id(media_browser_play)->execute(index, std::string("play"));
+          }
+      - script.execute: haptic_pulse
+      - script.execute: reset_idle_timer
+      - script.execute: media_browser_render
+
+  # A long press on a row: play the item, even one that opens (an album).
+  - id: media_browser_long_press
+    parameters:
+      row: int
+    then:
+      - lambda: |-
+          auto& browser = media_browser::browser();
+          const int index = (int) browser.selected() + row - ${media_browser_rows} / 2;
+          if (index < 0 || browser.item(index) == nullptr) return;
+          browser.select(index);
+          id(media_browser_play)->execute(index, std::string("play"));
+      - script.execute: haptic_pulse
+      - script.execute: reset_idle_timer
+      - script.execute: media_browser_render
+
+# vim: set tabstop=2 shiftwidth=2 expandtab:

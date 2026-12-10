@@ -10,7 +10,8 @@
 #                                add or replace, as music_assistant.play_media)
 #
 # Each runs media_browser_pump, which sends the call the browser wants, if
-# none is in flight. media_browser::browser() has the levels and items.
+# none is in flight, and media_browser_render (lvgl_page_media_browser.yaml)
+# to show the change. media_browser::browser() has the levels and items.
 
 esphome:
   includes:
@@ -22,6 +23,7 @@ script:
     then:
       - lambda: media_browser::browser().open_root();
       - script.execute: media_browser_pump
+      - script.execute: media_browser_render
 
   - id: media_browser_open
     parameters:
@@ -32,10 +34,12 @@ script:
             lambda: 'return media_browser::browser().open(index);'
           then:
             - script.execute: media_browser_pump
+            - script.execute: media_browser_render
 
   - id: media_browser_back
     then:
       - lambda: media_browser::browser().back();
+      - script.execute: media_browser_render
 
   - id: media_browser_more
     then:
@@ -44,6 +48,7 @@ script:
             lambda: 'return media_browser::browser().more();'
           then:
             - script.execute: media_browser_pump
+            - script.execute: media_browser_render
 
   - id: media_browser_play
     mode: queued
@@ -54,7 +59,7 @@ script:
       - if:
           condition:
             lambda: |-
-              const auto *item = media_browser::browser().item(index);
+              const auto* item = media_browser::browser().item(index);
               return item != nullptr && item->can_play;
           then:
             - logger.log:
@@ -77,7 +82,7 @@ script:
     mode: queued
     then:
       - lambda: |-
-          const auto *request = media_browser::browser().start_next();
+          const auto* request = media_browser::browser().start_next();
           if (request != nullptr) id(media_browser_call)->execute(request->seq);
 
   # Every call goes through here, so ESPHome numbers them from one counter
@@ -104,17 +109,20 @@ script:
                 # HA wants numbers here, and the config entry from the player.
                 data_template:
                   config_entry_id: !lambda |-
-                    return "{{ config_entry_id('" + id(preference_media_player_entity).state + "') }}";
+                    return "{{ config_entry_id('" + id(preference_media_player_entity).state +
+                           "') }}";
                   limit: !lambda 'return "{{ " + std::to_string(media_browser::PAGE_SIZE) + " }}";'
                   offset: !lambda 'return "{{ " + std::to_string(media_browser::browser().in_flight().offset) + " }}";'
                 capture_response: true
                 response_template: !lambda 'return media_browser::library_template();'
                 on_success:
                   - lambda: |-
-                      if (media_browser::browser().on_response(seq, response)) id(media_browser_done)->execute();
+                      if (media_browser::browser().on_response(seq, response))
+                        id(media_browser_done)->execute();
                 on_error:
                   - lambda: |-
-                      if (media_browser::browser().on_error(seq, error)) id(media_browser_done)->execute();
+                      if (media_browser::browser().on_error(seq, error))
+                        id(media_browser_done)->execute();
           else:
             - if:
                 condition:
@@ -127,13 +135,16 @@ script:
                         entity_id: !lambda 'return id(preference_media_player_entity).state;'
                       capture_response: true
                       response_template: !lambda |-
-                        return media_browser::browse_template(id(preference_media_player_entity).state, 0);
+                        return media_browser::browse_template(
+                            id(preference_media_player_entity).state, 0);
                       on_success:
                         - lambda: |-
-                            if (media_browser::browser().on_response(seq, response)) id(media_browser_done)->execute();
+                            if (media_browser::browser().on_response(seq, response))
+                              id(media_browser_done)->execute();
                       on_error:
                         - lambda: |-
-                            if (media_browser::browser().on_error(seq, error)) id(media_browser_done)->execute();
+                            if (media_browser::browser().on_error(seq, error))
+                              id(media_browser_done)->execute();
                 else:
                   - homeassistant.action:
                       action: media_player.browse_media
@@ -143,14 +154,17 @@ script:
                         media_content_type: !lambda 'return media_browser::browser().in_flight().type;'
                       capture_response: true
                       response_template: !lambda |-
-                        return media_browser::browse_template(id(preference_media_player_entity).state,
-                                                              media_browser::browser().in_flight().offset);
+                        return media_browser::browse_template(
+                            id(preference_media_player_entity).state,
+                            media_browser::browser().in_flight().offset);
                       on_success:
                         - lambda: |-
-                            if (media_browser::browser().on_response(seq, response)) id(media_browser_done)->execute();
+                            if (media_browser::browser().on_response(seq, response))
+                              id(media_browser_done)->execute();
                       on_error:
                         - lambda: |-
-                            if (media_browser::browser().on_error(seq, error)) id(media_browser_done)->execute();
+                            if (media_browser::browser().on_error(seq, error))
+                              id(media_browser_done)->execute();
 
   # A call that gets no reply in time ends here; a reply after that is dropped.
   - id: media_browser_timeout
@@ -159,13 +173,18 @@ script:
       seq: int
     then:
       - delay: ${media_browser_timeout}
-      - lambda: |-
-          if (media_browser::browser().on_timeout(seq)) id(media_browser_pump)->execute();
+      - if:
+          condition:
+            lambda: 'return media_browser::browser().on_timeout(seq);'
+          then:
+            - script.execute: media_browser_pump
+            - script.execute: media_browser_render
 
   # The call in flight ended: send the next one, if any.
   - id: media_browser_done
     then:
       - script.stop: media_browser_timeout
       - script.execute: media_browser_pump
+      - script.execute: media_browser_render
 
 # vim: set tabstop=2 shiftwidth=2 expandtab:
