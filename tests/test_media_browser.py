@@ -196,9 +196,7 @@ async def test_failed_call(device: Device) -> None:
     assert level["error"] == f"nothing answers {GET_LIBRARY}"
     assert level["items"] == []
     # Trying again works once HA answers.
-    device.ha_responders[GET_LIBRARY] = FakeMusicLibrary(
-        albums(3)
-    ).get_library
+    device.ha_responders[GET_LIBRARY] = FakeMusicLibrary(albums(3)).get_library
     await command(device, "more")
     level = await settled(device)
     assert len(level["items"]) == 3 and level["error"] == ""
@@ -246,8 +244,91 @@ async def test_reply_for_a_level_left_is_dropped(device: Device) -> None:
     level = await settled(device)
     assert level["path"] == ["Music Assistant", "Audiobooks"]
     assert [i["type"] for i in level["items"]] == ["audiobook", "audiobook"]
-    assert [c.data["media_type"] for c in device.actions_named(GET_LIBRARY)] == [
+    assert [
+        c.data["media_type"] for c in device.actions_named(GET_LIBRARY)
+    ] == [
         "album",
         "audiobook",
     ]
     assert "level left, reply dropped" in device.log()
+
+
+# -- the browse page (lvgl_page_media_browser.yaml)
+
+MIDDLE_ROW = (180, 180)
+TITLE = (180, 42)
+
+
+async def open_browse_page(device: Device) -> None:
+    """Swipe from the time page to the browse page."""
+    await device.settle(1)
+    for page in ("media", "playlists", "browse"):
+        await device.swipe((270, 180), (90, 180))
+        await device.wait_for_state("current_page", page)
+        await device.wait_for_state("currently_active_popup", "none")
+    await device.settle(0.3)
+
+
+async def selected(device: Device, index: int) -> None:
+    deadline = time.monotonic() + 5
+    while (await state(device)).get("selected") != index:
+        if time.monotonic() > deadline:
+            raise AssertionError(f"selection never reached {index}")
+        await asyncio.sleep(0.05)
+
+
+async def test_browse_page(device: Device, check_screen) -> None:
+    add_library(device, albums(12))
+    await open_browse_page(device)
+    root = await settled(device)
+    assert root["path"] == ["Music Assistant"]
+    assert ids(root) == ROOT_FOLDERS
+    # On this page the knob moves through the list, and the page stays.
+    await device.call("test_knob_left")
+    await selected(device, 1)
+    assert device.state_of("current_page") == "browse"
+    assert device.state_of("currently_active_popup") == "none"
+    # Tap the selected row (in the middle) to open it.
+    await device.tap(*MIDDLE_ROW)
+    level = await settled(device)
+    assert level["path"] == ["Music Assistant", "Albums"]
+    for _ in range(3):
+        await device.call("test_knob_left")
+    await selected(device, 3)
+    await device.settle(0.5)
+    check_screen("media_browser_albums")
+    # (A long press plays it; the host build has no long press.)
+    await device.tap(*MIDDLE_ROW)
+    level = await settled(device)
+    assert level["path"] == ["Music Assistant", "Albums", "Album 03"]
+    assert level["items"] == []
+    # Tap the title to go back, to where you were.
+    await device.tap(*TITLE)
+    level = await state(device)
+    assert level["path"] == ["Music Assistant", "Albums"]
+    assert level["selected"] == 3
+    await device.tap(*TITLE)
+    root = await state(device)
+    assert root["path"] == ["Music Assistant"]
+    assert root["selected"] == 1
+
+
+async def test_tap_a_track_plays_it(device: Device) -> None:
+    tracks = [
+        LibraryItem(f"Track {n}", "track", f"library://track/{n}")
+        for n in range(3)
+    ]
+    add_library(device, tracks)
+    await open_browse_page(device)
+    await settled(device)
+    await device.call("test_knob_left")
+    await device.call("test_knob_left")
+    await selected(device, 2)
+    await device.tap(*MIDDLE_ROW)
+    level = await settled(device)
+    assert level["path"] == ["Music Assistant", "Tracks"]
+    # The row below the middle one: the second track.
+    await device.tap(180, 228)
+    call = await device.wait_for_action("music_assistant.play_media")
+    assert call.data["media_id"] == "library://track/1"
+    assert call.data["media_type"] == "track"

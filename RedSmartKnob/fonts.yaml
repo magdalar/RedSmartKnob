@@ -44,6 +44,17 @@ substitutions:
   icon_lightbulb: "\U000F0335"  # mdi-lightbulb
   icon_fan: "\U000F0210"  # mdi-fan
   icon_music: "\U000F075A"  # mdi:music
+  icon_library: "\U000F0BA9"  # mdi:library-shelves (the browse page)
+
+  # The media browser (lvgl_page_media_browser.yaml): its back icon in
+  # font_icons_large, the rest (and icon_playlist) in font_icons_small.
+  icon_back: "\U000F0141"       # mdi:chevron-left
+  icon_artist: "\U000F0803"     # mdi:account-music
+  icon_album: "\U000F0025"      # mdi:album
+  icon_track: "\U000F0387"      # mdi:music-note
+  icon_radio: "\U000F0439"      # mdi:radio
+  icon_audiobook: "\U000F0067"  # mdi:book-music
+  icon_folder: "\U000F024B"     # mdi:folder
 
 # Font definition
 font:
@@ -64,6 +75,13 @@ font:
       - "${icon_battery_20}"
       - "${icon_battery_50}"
       - "${icon_battery_charging}"
+      - "${icon_playlist}"
+      - "${icon_artist}"
+      - "${icon_album}"
+      - "${icon_track}"
+      - "${icon_radio}"
+      - "${icon_audiobook}"
+      - "${icon_folder}"
       - "${icon_play}"
       - "${icon_pause}"
       - "${icon_stop}"
@@ -80,6 +98,8 @@ font:
       - "${icon_music}"
       - "${icon_playlist}"
       - "${icon_lightbulb}"
+      - "${icon_library}"
+      - "${icon_back}"
       # help popup (lvgl_page_help.yaml)
       - "${icon_gesture_swipe_down}"
       - "${icon_gesture_swipe_up}"
@@ -99,6 +119,7 @@ font:
       - "${icon_music}"
       - "${icon_playlist}"
       - "${icon_lightbulb}"
+      - "${icon_library}"
 
   - id: font_icons_button
     file: ${icons_font}

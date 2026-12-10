@@ -29,6 +29,13 @@ async def enable_light_fan_page(device: Device) -> None:
 
 
 async def go_to(device: Device, page: str) -> None:
+    if page == "browse":
+        # The knob passes over the browse page; swipe on from the one before.
+        await device.knob_to_page("playlists")
+        await device.swipe(*SWIPE_LEFT)
+        await device.wait_for_state("current_page", "browse")
+        await device.wait_for_state("currently_active_popup", "none")
+        return
     await device.knob_to_page(page)
 
 
