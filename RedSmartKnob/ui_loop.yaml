@@ -461,7 +461,8 @@ script:
                               id(current_page_enum).current_option());
           const int current =
               (it != items.end()) ? std::distance(items.begin(), it) : 0;
-          id(menu_selected) = page_order::step(items, n, current, delta, true);
+          id(menu_selected) =
+              redsmartknob::page_order::step(items, n, current, delta, true);
           id(menu_peek) = true;
           id(menu_peek_delay_ms) =
               direction == "FADE" ? ${menu_peek_ms} : ${menu_peek_swipe_ms};
@@ -640,8 +641,8 @@ script:
     then:
       - lambda: |-
           const int n = std::min<int>(id(menu_items).size(), ${menu_max_items});
-          id(menu_selected) = page_order::step(id(menu_items), n, id(menu_selected),
-                                               delta, id(menu_peek));
+          id(menu_selected) = redsmartknob::page_order::step(
+              id(menu_items), n, id(menu_selected), delta, id(menu_peek));
       - if:
           condition:
             lambda: 'return id(menu_peek);'

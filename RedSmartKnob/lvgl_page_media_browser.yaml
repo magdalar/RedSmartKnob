@@ -10,7 +10,7 @@
 # something switches to Now Playing.
 #
 # The rows are fixed slots (media_browser_row_N); media_browser_render fills
-# them from media_browser::browser().
+# them from redsmartknob::media_browser::browser().
 
 substitutions:
   media_browser_rows: "5"
@@ -74,7 +74,7 @@ lvgl:
       on_load:
         - if:
             condition:
-              lambda: 'return media_browser::browser().depth() == 0;'
+              lambda: 'return redsmartknob::media_browser::browser().depth() == 0;'
             then:
               - script.execute: media_browser_open_root
         - script.execute: media_browser_render
@@ -270,8 +270,8 @@ script:
   - id: media_browser_render
     then:
       - lambda: |-
-          auto& browser = media_browser::browser();
-          const media_browser::Level* level = browser.top();
+          auto& browser = redsmartknob::media_browser::browser();
+          const redsmartknob::media_browser::Level* level = browser.top();
           lv_label_set_text(id(media_browser_title),
                             level != nullptr ? level->title.c_str() : "");
           if (browser.depth() > 1)
@@ -291,7 +291,8 @@ script:
           lv_obj_t* subtitles[] = {id(media_browser_sub_0), id(media_browser_sub_1),
                                    id(media_browser_sub_2), id(media_browser_sub_3),
                                    id(media_browser_sub_4)};
-          auto icon_for = [](const media_browser::Item& item) -> const char* {
+          auto icon_for =
+              [](const redsmartknob::media_browser::Item& item) -> const char* {
             const std::string& t = item.type;
             if (t == "artist") return "${icon_artist}";
             if (t == "album") return "${icon_album}";
@@ -305,7 +306,7 @@ script:
           const int middle = ${media_browser_rows} / 2;
           for (int row = 0; row < ${media_browser_rows}; row++) {
             const int index = selected + row - middle;
-            const media_browser::Item* item =
+            const redsmartknob::media_browser::Item* item =
                 index >= 0 ? browser.item(index) : nullptr;
             if (item == nullptr) {
               lv_obj_add_flag(rows[row], LV_OBJ_FLAG_HIDDEN);
@@ -352,7 +353,7 @@ script:
     then:
       - if:
           condition:
-            lambda: 'return media_browser::browser().depth() > 1;'
+            lambda: 'return redsmartknob::media_browser::browser().depth() > 1;'
           then:
             - script.execute: haptic_pulse
             - script.execute: media_browser_back
@@ -366,9 +367,9 @@ script:
       delta: int
     then:
       - lambda: |-
-          auto& browser = media_browser::browser();
+          auto& browser = redsmartknob::media_browser::browser();
           browser.select((int)browser.selected() + delta);
-          const media_browser::Level* level = browser.top();
+          const redsmartknob::media_browser::Level* level = browser.top();
           if (level != nullptr &&
               browser.selected() + ${media_browser_prefetch} >= level->items.size())
             id(media_browser_more)->execute();
@@ -381,9 +382,10 @@ script:
       row: int
     then:
       - lambda: |-
-          auto& browser = media_browser::browser();
+          auto& browser = redsmartknob::media_browser::browser();
           const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
-          const media_browser::Item* item = index >= 0 ? browser.item(index) : nullptr;
+          const redsmartknob::media_browser::Item* item =
+              index >= 0 ? browser.item(index) : nullptr;
           if (item == nullptr) return;
           browser.select(index);
           if (item->can_expand) {
@@ -402,7 +404,7 @@ script:
       row: int
     then:
       - lambda: |-
-          auto& browser = media_browser::browser();
+          auto& browser = redsmartknob::media_browser::browser();
           const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
           if (index < 0 || browser.item(index) == nullptr) return;
           browser.select(index);

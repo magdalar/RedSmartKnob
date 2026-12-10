@@ -11,7 +11,7 @@
 #
 # Each runs media_browser_pump, which sends the call the browser wants, if
 # none is in flight, and media_browser_render (lvgl_page_media_browser.yaml)
-# to show the change. media_browser::browser() has the levels and items.
+# to show the change. redsmartknob::media_browser::browser() has the levels and items.
 
 esphome:
   includes:
@@ -21,7 +21,7 @@ esphome:
 script:
   - id: media_browser_open_root
     then:
-      - lambda: media_browser::browser().open_root();
+      - lambda: redsmartknob::media_browser::browser().open_root();
       - script.execute: media_browser_pump
       - script.execute: media_browser_render
 
@@ -31,21 +31,21 @@ script:
     then:
       - if:
           condition:
-            lambda: 'return media_browser::browser().open(index);'
+            lambda: 'return redsmartknob::media_browser::browser().open(index);'
           then:
             - script.execute: media_browser_pump
             - script.execute: media_browser_render
 
   - id: media_browser_back
     then:
-      - lambda: media_browser::browser().back();
+      - lambda: redsmartknob::media_browser::browser().back();
       - script.execute: media_browser_render
 
   - id: media_browser_more
     then:
       - if:
           condition:
-            lambda: 'return media_browser::browser().more();'
+            lambda: 'return redsmartknob::media_browser::browser().more();'
           then:
             - script.execute: media_browser_pump
             - script.execute: media_browser_render
@@ -59,22 +59,22 @@ script:
       - if:
           condition:
             lambda: |-
-              const auto* item = media_browser::browser().item(index);
+              const auto* item = redsmartknob::media_browser::browser().item(index);
               return item != nullptr && item->can_play;
           then:
             - logger.log:
                 tag: media_browser
                 format: "Playing %s (%s), enqueue %s"
                 args:
-                  - media_browser::browser().item(index)->id.c_str()
-                  - media_browser::browser().item(index)->type.c_str()
+                  - redsmartknob::media_browser::browser().item(index)->id.c_str()
+                  - redsmartknob::media_browser::browser().item(index)->type.c_str()
                   - enqueue.c_str()
             - homeassistant.action:
                 action: music_assistant.play_media
                 data:
                   entity_id: !lambda 'return id(preference_media_player_entity).state;'
-                  media_id: !lambda 'return media_browser::browser().item(index)->id;'
-                  media_type: !lambda 'return media_browser::browser().item(index)->type;'
+                  media_id: !lambda 'return redsmartknob::media_browser::browser().item(index)->id;'
+                  media_type: !lambda 'return redsmartknob::media_browser::browser().item(index)->type;'
                   enqueue: !lambda 'return enqueue;'
 
   # Send the call the browser wants, if none is in flight.
@@ -82,7 +82,7 @@ script:
     mode: queued
     then:
       - lambda: |-
-          const auto* request = media_browser::browser().start_next();
+          const auto* request = redsmartknob::media_browser::browser().start_next();
           if (request != nullptr) id(media_browser_call)->execute(request->seq);
 
   # Every call goes through here, so ESPHome numbers them from one counter
@@ -99,34 +99,34 @@ script:
           seq: !lambda 'return seq;'
       - if:
           condition:
-            lambda: 'return media_browser::browser().in_flight().source == media_browser::Source::LIBRARY;'
+            lambda: 'return redsmartknob::media_browser::browser().in_flight().source == redsmartknob::media_browser::Source::LIBRARY;'
           then:
             - homeassistant.action:
                 action: music_assistant.get_library
                 data:
-                  media_type: !lambda 'return media_browser::browser().in_flight().id;'
+                  media_type: !lambda 'return redsmartknob::media_browser::browser().in_flight().id;'
                   order_by: sort_name
                 # HA wants numbers here, and the config entry from the player.
                 data_template:
                   config_entry_id: !lambda |-
                     return "{{ config_entry_id('" + id(preference_media_player_entity).state +
                            "') }}";
-                  limit: !lambda 'return "{{ " + std::to_string(media_browser::PAGE_SIZE) + " }}";'
-                  offset: !lambda 'return "{{ " + std::to_string(media_browser::browser().in_flight().offset) + " }}";'
+                  limit: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::PAGE_SIZE) + " }}";'
+                  offset: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().offset) + " }}";'
                 capture_response: true
-                response_template: !lambda 'return media_browser::library_template();'
+                response_template: !lambda 'return redsmartknob::media_browser::library_template();'
                 on_success:
                   - lambda: |-
-                      if (media_browser::browser().on_response(seq, response))
+                      if (redsmartknob::media_browser::browser().on_response(seq, response))
                         id(media_browser_done)->execute();
                 on_error:
                   - lambda: |-
-                      if (media_browser::browser().on_error(seq, error))
+                      if (redsmartknob::media_browser::browser().on_error(seq, error))
                         id(media_browser_done)->execute();
           else:
             - if:
                 condition:
-                  lambda: 'return media_browser::browser().in_flight().id.empty();'
+                  lambda: 'return redsmartknob::media_browser::browser().in_flight().id.empty();'
                 then:
                   # MA's root: browse_media with no content id.
                   - homeassistant.action:
@@ -135,35 +135,35 @@ script:
                         entity_id: !lambda 'return id(preference_media_player_entity).state;'
                       capture_response: true
                       response_template: !lambda |-
-                        return media_browser::browse_template(
+                        return redsmartknob::media_browser::browse_template(
                             id(preference_media_player_entity).state, 0);
                       on_success:
                         - lambda: |-
-                            if (media_browser::browser().on_response(seq, response))
+                            if (redsmartknob::media_browser::browser().on_response(seq, response))
                               id(media_browser_done)->execute();
                       on_error:
                         - lambda: |-
-                            if (media_browser::browser().on_error(seq, error))
+                            if (redsmartknob::media_browser::browser().on_error(seq, error))
                               id(media_browser_done)->execute();
                 else:
                   - homeassistant.action:
                       action: media_player.browse_media
                       data:
                         entity_id: !lambda 'return id(preference_media_player_entity).state;'
-                        media_content_id: !lambda 'return media_browser::browser().in_flight().id;'
-                        media_content_type: !lambda 'return media_browser::browser().in_flight().type;'
+                        media_content_id: !lambda 'return redsmartknob::media_browser::browser().in_flight().id;'
+                        media_content_type: !lambda 'return redsmartknob::media_browser::browser().in_flight().type;'
                       capture_response: true
                       response_template: !lambda |-
-                        return media_browser::browse_template(
+                        return redsmartknob::media_browser::browse_template(
                             id(preference_media_player_entity).state,
-                            media_browser::browser().in_flight().offset);
+                            redsmartknob::media_browser::browser().in_flight().offset);
                       on_success:
                         - lambda: |-
-                            if (media_browser::browser().on_response(seq, response))
+                            if (redsmartknob::media_browser::browser().on_response(seq, response))
                               id(media_browser_done)->execute();
                       on_error:
                         - lambda: |-
-                            if (media_browser::browser().on_error(seq, error))
+                            if (redsmartknob::media_browser::browser().on_error(seq, error))
                               id(media_browser_done)->execute();
 
   # A call that gets no reply in time ends here; a reply after that is dropped.
@@ -175,7 +175,7 @@ script:
       - delay: ${media_browser_timeout}
       - if:
           condition:
-            lambda: 'return media_browser::browser().on_timeout(seq);'
+            lambda: 'return redsmartknob::media_browser::browser().on_timeout(seq);'
           then:
             - script.execute: media_browser_pump
             - script.execute: media_browser_render

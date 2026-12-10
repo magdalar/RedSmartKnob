@@ -27,7 +27,7 @@
 #include "esphome/components/json/json_util.h"
 #include "esphome/core/log.h"
 
-namespace media_browser {
+namespace redsmartknob::media_browser {
 
 static const char* const TAG = "media_browser";
 
@@ -413,4 +413,4 @@ inline Browser& browser() {
   return instance;
 }
 
-}  // namespace media_browser
+}  // namespace redsmartknob::media_browser
