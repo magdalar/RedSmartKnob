@@ -258,6 +258,24 @@ class RealDevice(Device):
         await self.restart()
         self.boots = 0
         await self.boot(connect)
+        if connect:
+            await self._close_first_boot_help()
+
+    async def _close_first_boot_help(self) -> None:
+        """Close the gesture guide, if the knob shows it.
+
+        A knob shows it at each boot until someone closes it (help_seen in
+        RedSmartKnob/ui_loop.yaml); after that it never does again.
+        """
+        await wait_for(
+            lambda: "currently_active_popup" in self.entities
+            and self.state_of("currently_active_popup") is not None,
+            10,
+            "the knob's popup state",
+        )
+        if self.state_of("currently_active_popup") == "help":
+            await self.tap(180, 180)
+            await self.wait_for_state("currently_active_popup", "none")
 
     async def restart(self) -> None:
         """Press Restart and wait for the knob to go and come back.

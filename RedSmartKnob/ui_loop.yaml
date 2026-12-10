@@ -6,6 +6,19 @@
 #   - add it to rebuild_ui_pages
 #   - give it an icon and name in menu_render
 globals:
+  # Whether someone has closed the help popup (lvgl_page_help.yaml) on this
+  # device. Until then it comes up at each boot. Kept in flash under
+  # ${help_seen_key} (load_help_seen, save_help_seen), not as a restoring
+  # global, which would only write it some time later.
+  - id: help_seen
+    type: bool
+    initial_value: 'false'
+  # Set at boot by devices with a knob (rotary_knob.yaml), so the help popup
+  # mentions it.
+  - id: device_has_knob
+    type: bool
+    initial_value: 'false'
+
   - id: ui_pages
     type: std::vector<std::string>
     initial_value: '{"time", "media", "playlists", "light_fan"}'
@@ -28,8 +41,17 @@ globals:
     type: int
     initial_value: ${menu_peek_ms}
 
+substitutions:
+  help_seen_key: "0x48454C50"
+
 esphome:
   on_boot:
+    - priority: 600
+      then:
+        - lambda: |-
+            bool seen = false;
+            if (global_preferences->make_preference<bool>(${help_seen_key}).load(&seen))
+              id(help_seen) = seen;
     # Run after HA Sensors (AFTER_CONNECTION 100)
     - priority: 50
       then:
@@ -38,6 +60,15 @@ esphome:
     - priority: -100
       then:
         - script.execute: reset_idle_timer
+
+    # The gesture guide, on the first boot (until someone closes it).
+    - priority: -200
+      then:
+        - if:
+            condition:
+              lambda: 'return !id(help_seen);'
+            then:
+              - script.execute: show_help_popup
 
 select:
   - platform: template
@@ -64,6 +95,7 @@ select:
       - "none"
       - "media_controls"
       - "menu"
+      - "help"
     initial_option: "none"
     on_value:
       - text_sensor.template.publish:
@@ -76,6 +108,15 @@ select:
             lv_obj_add_flag(id(top_status_icon_tray), LV_OBJ_FLAG_HIDDEN);
           else
             lv_obj_clear_flag(id(top_status_icon_tray), LV_OBJ_FLAG_HIDDEN);
+
+button:
+  # Opens the gesture guide (the help popup) on the device.
+  - platform: template
+    name: "Show Gesture Guide"
+    icon: "mdi:gesture-tap-button"
+    entity_category: diagnostic
+    on_press:
+      - script.execute: show_help_popup
 
 text_sensor:
   # A read-only copy of the current_page_enum, published to HA.
@@ -287,6 +328,8 @@ script:
             page_ptr = id(page_media_controls).obj;
           else if (target == "menu")
             page_ptr = id(page_menu).obj;
+          else if (target == "help")
+            page_ptr = id(page_help).obj;
           else
             ESP_LOGE("ui_loop", "Unknown navigate_to target: %s", target.c_str());
 
@@ -618,10 +661,51 @@ script:
                 target: !lambda 'return id(menu_items)[index];'
                 direction: "UP"
 
+  # The help popup (lvgl_page_help.yaml): the gesture guide. Comes up at the
+  # first boot, from the "Show Gesture Guide" button, and is what the Settings
+  # page will open.
+  - id: show_help_popup
+    mode: restart
+    then:
+      - lambda: |-
+          for (lv_obj_t* obj : {id(help_knob_icon), id(help_knob_label)}) {
+            if (id(device_has_knob))
+              lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+            else
+              lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+          }
+      - select.set:
+          id: active_popup_enum
+          option: "help"
+      # NOTE: current_page_enum is intentionally untouched
+      - script.execute: reset_idle_timer
+      - script.execute:
+          id: internal_navigate_to_animated
+          target: "help"
+          direction: "UP"
+
+  # Write help_seen to flash now, rather than at the next periodic write
+  # (flash_write_interval), so pulling the plug soon after closing the guide
+  # doesn't bring it back.
+  - id: save_help_seen
+    then:
+      - lambda: |-
+          bool seen = id(help_seen);
+          global_preferences->make_preference<bool>(${help_seen_key}).save(&seen);
+          global_preferences->sync();
+
   # Close the open popup: the menu goes back up (or fades quickly, if a page
   # step brought it up), other popups back down.
   - id: hide_popups
     then:
+      # Someone closed the gesture guide (not the idle timeout, which goes
+      # through navigate_to_idle): it needn't come up at boot again.
+      - if:
+          condition:
+            lambda: 'return id(active_popup_enum).current_option() == "help" && !id(help_seen);'
+          then:
+            - lambda: 'id(help_seen) = true;'
+            - script.execute: save_help_seen
       - script.execute:
           id: navigate_to_animated
           target: !lambda 'return id(current_page_enum).current_option();'

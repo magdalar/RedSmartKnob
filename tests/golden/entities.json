@@ -274,6 +274,13 @@
     "type": "Number",
     "unit_of_measurement": "s"
   },
+  "show_gesture_guide": {
+    "disabled_by_default": false,
+    "entity_category": "DIAGNOSTIC",
+    "icon": "mdi:gesture-tap-button",
+    "name": "Show Gesture Guide",
+    "type": "Button"
+  },
   "sleep_timer__audibook_auto-pause_after": {
     "disabled_by_default": false,
     "entity_category": "CONFIG",

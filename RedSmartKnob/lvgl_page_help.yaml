@@ -1,0 +1,113 @@
+# LVGL page definition for the help popup: the gesture guide.
+#
+# It comes up by itself on the first boot (until someone closes it), and
+# show_help_popup (ui_loop.yaml) opens it from anywhere else: the "Show Gesture
+# Guide" button in HA, and later the Settings page. A tap, a swipe or a knob
+# turn closes it.
+
+substitutions:
+  help_row_icon_x: "62"     # from the left edge
+  help_row_label_x: "104"
+  help_row_step: 48
+
+.help_icon: &help_icon
+  align: LEFT_MID
+  x: ${help_row_icon_x}
+  text_font: font_icons_large
+  styles: rsk_font_color
+
+.help_label: &help_label
+  align: LEFT_MID
+  x: ${help_row_label_x}
+  text_font: theme_font_normal
+  styles: rsk_font_color
+
+lvgl:
+  pages:
+    - id: page_help
+      skip: true
+      styles: rsk_page_bg
+      on_swipe_left:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute: hide_popups
+      on_swipe_right:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute: hide_popups
+      on_swipe_up:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute: hide_popups
+      on_swipe_down:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute: hide_popups
+      on_click:
+        - script.execute: hide_popups
+      widgets:
+        - label:
+            align: CENTER
+            y: -118
+            text_font: theme_font_large
+            styles: rsk_font_color
+            text: "Gestures"
+
+        # A band behind the rows, as behind the media captions, so they keep
+        # their contrast over the background art.
+        - obj:
+            align: CENTER
+            y: 24
+            width: 300
+            height: 216
+            radius: 24
+            border_width: 0
+            clickable: false
+            scrollable: false
+            styles: rsk_opacity_bg
+
+        - label:
+            <<: *help_icon
+            y: -${help_row_step}
+            text: "${icon_gesture_swipe_down}"
+        - label:
+            <<: *help_label
+            y: -${help_row_step}
+            text: "Menu"
+
+        - label:
+            <<: *help_icon
+            y: 0
+            text: "${icon_gesture_swipe_up}"
+        - label:
+            <<: *help_label
+            y: 0
+            text: "Media controls"
+
+        - label:
+            <<: *help_icon
+            y: ${help_row_step}
+            text: "${icon_gesture_swipe_horizontal}"
+        - label:
+            <<: *help_label
+            y: ${help_row_step}
+            text: "Next / previous page"
+
+        # Only on devices with a knob (device_has_knob, see show_help_popup).
+        - label:
+            id: help_knob_icon
+            <<: *help_icon
+            y: ${ help_row_step * 2 }
+            hidden: true
+            text: "${icon_knob}"
+        - label:
+            id: help_knob_label
+            <<: *help_label
+            y: ${ help_row_step * 2 }
+            hidden: true
+            text: "Turn: change page"
+
+        - label:
+            align: CENTER
+            y: 140
+            text_font: theme_font_small
+            styles: rsk_font_color
+            text: "tap to close"
+
+# vim: set tabstop=2 shiftwidth=2 expandtab:

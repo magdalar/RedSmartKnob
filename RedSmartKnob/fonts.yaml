@@ -22,6 +22,11 @@ substitutions:
   # font_icons_large
   icon_thermo_outside: "\U000F18D7"    # mdi:sun-thermometer-outline
   icon_thermo_inside: "\U000F0F55"     # mdi:home-thermometer-outline
+  # the help popup's gesture guide (lvgl_page_help.yaml)
+  icon_gesture_swipe_down: "\U000F073D"        # mdi:gesture-swipe-down
+  icon_gesture_swipe_up: "\U000F0740"          # mdi:gesture-swipe-up
+  icon_gesture_swipe_horizontal: "\U000F0ABF"  # mdi:gesture-swipe-horizontal
+  icon_knob: "\U000F1B96"                      # mdi:knob
 
   # font_icons_small & font_icons_huge
   icon_play: "\U000F040A"   # mdi:play
@@ -75,6 +80,11 @@ font:
       - "${icon_music}"
       - "${icon_playlist}"
       - "${icon_lightbulb}"
+      # help popup (lvgl_page_help.yaml)
+      - "${icon_gesture_swipe_down}"
+      - "${icon_gesture_swipe_up}"
+      - "${icon_gesture_swipe_horizontal}"
+      - "${icon_knob}"
 
   - id: font_icons_huge
     file: ${icons_font}

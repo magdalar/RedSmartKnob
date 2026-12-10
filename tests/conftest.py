@@ -210,6 +210,9 @@ class Device:
         # The API port, chosen per device so tests can run in parallel; the
         # firmware reads it from KNOB_API_PORT (tests/host/controls.yaml).
         self.port = free_port()
+        # Boot as a new device does, showing the gesture guide until someone
+        # closes it (@pytest.mark.first_boot; tests/host/controls.yaml).
+        self.first_boot = False
         # the firmware's peak resident memory, over all boots
         self.peak_rss_kb = 0
         # Regexes for error lines a test expects (expect_errors), which errors()
@@ -253,6 +256,8 @@ class Device:
             SDL_AUDIODRIVER="dummy",
             KNOB_API_PORT=str(self.port),
         )
+        if self.first_boot:
+            env["KNOB_FIRST_BOOT_HELP"] = "1"
         with self.log_path.open("a") as log:
             log.write(f"===== boot {self.boots} =====\n")
             log.flush()
@@ -806,6 +811,7 @@ async def fixture_device(
     )
     log_path.unlink(missing_ok=True)
     connect = request.node.get_closest_marker("no_ha") is None
+    first_boot = request.node.get_closest_marker("first_boot") is not None
     if knob is not None:
         # pylint: disable-next=import-outside-toplevel
         from real_device import RealDevice
@@ -825,6 +831,7 @@ async def fixture_device(
             tmp_path / "prefs",
             log_path,
         )
+        dev.first_boot = first_boot
     try:
         # @pytest.mark.no_ha boots without the fake HA; the test calls
         # connect_ha().

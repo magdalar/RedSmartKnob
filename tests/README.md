@@ -49,7 +49,10 @@ keeping its saved settings and HA's entity states, as on a real device.
 `Device.power_cycle()` stops it without warning and boots it again. The fake HA can
 also come and go while the firmware keeps running: `Device.disconnect_ha()`
 and `Device.connect_ha()`, as when HA restarts; mark a test
-`@pytest.mark.no_ha` to boot the device with HA absent. Each boot
+`@pytest.mark.no_ha` to boot the device with HA absent. The host build boots as if
+the gesture guide (the help popup) had been seen; mark a test
+`@pytest.mark.first_boot` to boot it as a new device, which shows the guide
+until someone closes it. On a knob, each test closes the guide if it's up. Each boot
 gets a fresh API connection, so `subscriptions`, `actions` and entity states
 start empty; `Device.boots` counts boots. Mark a test that runs much longer than the rest
 (like the memory soak in `test_robustness.py`) `@pytest.mark.long`: those run

@@ -43,6 +43,15 @@ esphome:
                 {"old_shuffle", "playlist_shuffle"});
             settings_transfer::renamed_options().push_back(
                 {"idle_page_preference", "old_playlists", "playlists"});
+    # The host stands in for a knob (test_knob_left / test_knob_right), and
+    # boots as if the gesture guide had been seen, so tests start on a page:
+    # set KNOB_FIRST_BOOT_HELP to boot as a new device does
+    # (tests/test_help.py).
+    - priority: -50
+      then:
+        - lambda: |-
+            id(device_has_knob) = true;
+            if (getenv("KNOB_FIRST_BOOT_HELP") == nullptr) id(help_seen) = true;
 
 host:
 

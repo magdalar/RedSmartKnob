@@ -63,6 +63,7 @@ packages:
   app_lvgl_page_media_controls: !include lvgl_page_media_controls.yaml
   app_lvgl_page_light_fan: !include lvgl_page_light_fan.yaml
   app_lvgl_page_menu: !include lvgl_page_menu.yaml
+  app_lvgl_page_help: !include lvgl_page_help.yaml
 
   # The main UI loop and navigation logic
   app_ui_loop: !include ui_loop.yaml
