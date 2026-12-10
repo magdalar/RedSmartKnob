@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 
 from conftest import Device
+from conftest import wait_for
 from fake_ha import FakeMediaPlayer
 
 pytestmark = pytest.mark.asyncio
@@ -30,11 +31,25 @@ async def enable_light_fan_page(device: Device) -> None:
 
 async def go_to(device: Device, page: str) -> None:
     if page == "browse":
-        # The knob passes over the browse page; swipe on from the one before.
-        await device.knob_to_page("playlists")
-        await device.swipe(*SWIPE_LEFT)
+        # Only the arc menu opens the browse page: swipe down, turn to it, tap
+        # the middle.
+        await device.swipe(*SWIPE_DOWN)
+        await device.wait_for_state("currently_active_popup", "menu")
+        for _ in range(6):
+            current = device.state_of("menu_selection")
+            if current == "browse":
+                break
+            await device.call("test_knob_left")
+            await wait_for(
+                lambda was=current: device.state_of("menu_selection") != was,
+                5,
+                "the menu selection to move",
+            )
+        await device.settle(0.3)
+        await device.tap(180, 180)
         await device.wait_for_state("current_page", "browse")
         await device.wait_for_state("currently_active_popup", "none")
+        await device.settle(0.3)
         return
     await device.knob_to_page(page)
 

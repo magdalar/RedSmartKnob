@@ -83,7 +83,6 @@ lvgl:
               - script.execute:
                   id: menu_move
                   delta: 1
-                  by_knob: false
             else:
               - script.execute: hide_popups
       on_swipe_right:
@@ -98,7 +97,6 @@ lvgl:
               - script.execute:
                   id: menu_move
                   delta: -1
-                  by_knob: false
             else:
               - script.execute: hide_popups
       on_swipe_up:
