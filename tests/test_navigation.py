@@ -94,7 +94,7 @@ async def test_popup_opens_from_page(
 async def test_single_tap_leaves_the_page_alone(
     device: Device, page: str
 ) -> None:
-    # Only a double tap opens the controls popup.
+    # A single tap above the now-playing band doesn't open the controls.
     await device.settle(1)
     await go_to(device, page)
     await device.settle(0.6)
@@ -139,12 +139,23 @@ async def test_tap_on_the_pause_icon_opens_controls(device: Device) -> None:
 
 async def test_tap_on_the_status_icons_reaches_the_page(device: Device) -> None:
     # The status icons sit above every page at the bottom edge; a tap there
-    # belongs to the page under them (here: a double tap on the media page
-    # opens the popup).
+    # belongs to the page under them (here: the now-playing band, which opens
+    # the popup).
     await device.settle(1)
-    await go_to(device, "media")
+    await device.tap(180, 350)
+    await device.wait_for_state("currently_active_popup", "media_controls")
+
+
+@pytest.mark.parametrize("page", ["time", "media"])
+@pytest.mark.parametrize("where", [(180, 265), (180, 300), (100, 280)])
+async def test_tap_on_now_playing_band_opens_controls(
+    device: Device, page: str, where: tuple[int, int]
+) -> None:
+    # The band at the bottom with the artist, title and album.
+    await device.settle(1)
+    await go_to(device, page)
     await device.settle(0.6)
-    await device.double_tap(180, 350)
+    await device.tap(*where)
     await device.wait_for_state("currently_active_popup", "media_controls")
 
 

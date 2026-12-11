@@ -16,9 +16,10 @@ lvgl:
       on_swipe_down:
         - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
         - script.execute: show_menu_popup
-      # No tap opens the controls here, only a swipe up: a swipe down that
-      # LVGL doesn't take as a gesture (from the very top edge, say) still
-      # ends in a click, which would open the controls instead of the menu.
+      # Only a swipe up, or a tap on the now-playing band at the bottom, opens
+      # the controls here, not a tap elsewhere: a swipe down that LVGL doesn't
+      # take as a gesture (from the very top edge, say) still ends in a
+      # click, which would open the controls instead of the menu.
       styles: rsk_page_bg
       widgets:
         - label:
@@ -73,7 +74,9 @@ lvgl:
                   text_font: theme_font_large
                   text: "–"
 
-        # Translucent caption band across the lower third of the circle.
+        # Translucent caption band across the lower third of the circle, with
+        # what's playing: a tap on it opens the media controls. Swipes that
+        # start on it are still the page's.
         - obj:
             x: 0%
             y: 67%
@@ -84,7 +87,12 @@ lvgl:
             border_width: 0
             pad_all: 0
             scrollable: false
-            clickable: false
+            clickable: true
+            gesture_bubble: true
+            on_click:
+              - script.execute:
+                  id: show_media_controls_popup
+                  direction: "UP"
             widgets:
               - label:
                   id: time_track_artist_label
