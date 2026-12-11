@@ -110,7 +110,7 @@ lvgl:
             <<: *media_browser_button
             id: media_browser_back_button
             align: TOP_MID
-            x: -76
+            x: -86
             hidden: true
             on_click:
               - script.execute: media_browser_go_back
@@ -123,7 +123,7 @@ lvgl:
             <<: *media_browser_button
             id: media_browser_exit_button
             align: TOP_MID
-            x: 76
+            x: 86
             on_click:
               - script.execute: haptic_pulse
               - script.execute: navigate_to_idle
@@ -133,13 +133,15 @@ lvgl:
                   styles: rsk_font_color_on_accent
                   text_font: font_icons_large
                   text: "${icon_close}"
+        # Between the buttons, up to two lines, centred on them
+        # (media_browser_render places it).
         - label:
             id: media_browser_title
             styles: rsk_font_color
             align: TOP_MID
-            y: 42
-            width: 100
-            long_mode: DOT
+            y: 40
+            width: 124
+            long_mode: WRAP
             text: ""
         # The rows, in one container that fades in on a new level.
         - obj:
@@ -156,8 +158,8 @@ lvgl:
               - obj:
                   <<: *media_browser_row
                   id: media_browser_row_0
-                  y: -92
-                  width: 240
+                  y: -77
+                  width: 290
                   on_click:
                     - script.execute: {id: media_browser_tap, row: 0}
                   on_long_press:
@@ -182,8 +184,8 @@ lvgl:
               - obj:
                   <<: *media_browser_row
                   id: media_browser_row_1
-                  y: -44
-                  width: 300
+                  y: -31
+                  width: 320
                   on_click:
                     - script.execute: {id: media_browser_tap, row: 1}
                   on_long_press:
@@ -208,7 +210,7 @@ lvgl:
               - obj:
                   <<: *media_browser_row
                   id: media_browser_row_2
-                  y: 4
+                  y: 15
                   width: 330
                   styles: rsk_bg_accent
                   bg_opa: COVER
@@ -236,8 +238,8 @@ lvgl:
               - obj:
                   <<: *media_browser_row
                   id: media_browser_row_3
-                  y: 52
-                  width: 300
+                  y: 61
+                  width: 310
                   on_click:
                     - script.execute: {id: media_browser_tap, row: 3}
                   on_long_press:
@@ -262,8 +264,8 @@ lvgl:
               - obj:
                   <<: *media_browser_row
                   id: media_browser_row_4
-                  y: 100
-                  width: 250
+                  y: 107
+                  width: 230
                   on_click:
                     - script.execute: {id: media_browser_tap, row: 4}
                   on_long_press:
@@ -291,8 +293,8 @@ lvgl:
             styles: rsk_font_color2
             text_font: theme_font_small
             align: BOTTOM_MID
-            y: -36
-            width: 220
+            y: -28
+            width: 200
             long_mode: DOT
             text: ""
 
@@ -304,8 +306,21 @@ script:
       - lambda: |-
           auto& browser = redsmartknob::media_browser::browser();
           const redsmartknob::media_browser::Level* level = browser.top();
-          lv_label_set_text(id(media_browser_title),
-                            level != nullptr ? level->title.c_str() : "");
+          // The title: one or two lines, centred on the buttons' middle (y 52).
+          lv_obj_t* title = id(media_browser_title);
+          const int line =
+              lv_font_get_line_height(lv_obj_get_style_text_font(title, LV_PART_MAIN));
+          lv_label_set_long_mode(title, LV_LABEL_LONG_WRAP);
+          lv_obj_set_height(title, LV_SIZE_CONTENT);
+          lv_label_set_text(title, level != nullptr ? level->title.c_str() : "");
+          lv_obj_update_layout(title);
+          int title_height = lv_obj_get_height(title);
+          if (title_height > 2 * line) {
+            title_height = 2 * line;
+            lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+            lv_obj_set_height(title, title_height);
+          }
+          lv_obj_set_y(title, 52 - title_height / 2);
           if (browser.depth() > 1)
             lv_obj_clear_flag(id(media_browser_back_button), LV_OBJ_FLAG_HIDDEN);
           else

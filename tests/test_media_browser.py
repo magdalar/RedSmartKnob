@@ -105,7 +105,7 @@ async def test_root_lists_library_folders(device: Device) -> None:
     root = await settled(device)
     # No podcasts (MA lists none), and none of HA's own media sources.
     assert ids(root) == ROOT_FOLDERS
-    assert root["path"] == ["Music Assistant"]
+    assert root["path"] == ["Library"]
     assert root["complete"] and root["error"] == ""
     assert all(i["can_expand"] for i in root["items"])
     call = device.actions_named(BROWSE_MEDIA)[-1]
@@ -119,7 +119,7 @@ async def test_folder_pages_through_get_library(device: Device) -> None:
     await command(device, "open_root")
     await settled(device)
     level = await open_item(device, "Albums")
-    assert level["path"] == ["Music Assistant", "Albums"]
+    assert level["path"] == ["Library", "Albums"]
     assert level["source"] == "library"
     assert len(level["items"]) == 30 and not level["complete"]
     first = level["items"][0]
@@ -152,7 +152,7 @@ async def test_browse_into_artist_and_back(device: Device) -> None:
     await settled(device)
     await open_item(device, "Artists")
     level = await open_item(device, "Artist")
-    assert level["path"] == ["Music Assistant", "Artists", "Artist"]
+    assert level["path"] == ["Library", "Artists", "Artist"]
     # An artist's albums come from browse_media, a page at a time.
     assert level["source"] == "browse"
     assert len(level["items"]) == 30 and not level["complete"]
@@ -166,7 +166,7 @@ async def test_browse_into_artist_and_back(device: Device) -> None:
     # Back keeps what the level above had loaded.
     await command(device, "back")
     level = await state(device)
-    assert level["path"] == ["Music Assistant", "Artists"]
+    assert level["path"] == ["Library", "Artists"]
     assert ids(level) == [artist.uri]
     await command(device, "back")
     await command(device, "back")  # stays at the root
@@ -221,7 +221,7 @@ async def test_late_reply_is_dropped(device: Device) -> None:
     await asyncio.sleep(0.5)
     assert "late reply, dropped" in device.log()[before:]
     level = await state(device)
-    assert level["path"] == ["Music Assistant", "Audiobooks"]
+    assert level["path"] == ["Library", "Audiobooks"]
     assert [i["title"] for i in level["items"]] == [
         "Audiobook 1",
         "Audiobook 2",
@@ -243,7 +243,7 @@ async def test_reply_for_a_level_left_is_dropped(device: Device) -> None:
     assert (await state(device))["loading"]
     device.release_held_actions()
     level = await settled(device)
-    assert level["path"] == ["Music Assistant", "Audiobooks"]
+    assert level["path"] == ["Library", "Audiobooks"]
     assert [i["type"] for i in level["items"]] == ["audiobook", "audiobook"]
     assert [
         c.data["media_type"] for c in device.actions_named(GET_LIBRARY)
@@ -256,9 +256,9 @@ async def test_reply_for_a_level_left_is_dropped(device: Device) -> None:
 
 # -- the browse page (lvgl_page_media_browser.yaml)
 
-MIDDLE_ROW = (180, 184)
-BACK = (104, 52)
-EXIT = (256, 52)
+MIDDLE_ROW = (180, 195)
+BACK = (94, 52)
+EXIT = (266, 52)
 SWIPE_UP = ((180, 270), (180, 90))
 SWIPE_RIGHT = ((90, 180), (270, 180))
 
@@ -284,7 +284,7 @@ async def test_browse_page(device: Device, check_screen) -> None:
     add_library(device, items)
     await open_browse_page(device)
     root = await settled(device)
-    assert root["path"] == ["Music Assistant"]
+    assert root["path"] == ["Library"]
     assert ids(root) == ROOT_FOLDERS
     # On this page the knob moves through the list (right goes down), and the
     # page stays.
@@ -295,7 +295,7 @@ async def test_browse_page(device: Device, check_screen) -> None:
     # Tap the selected row (in the middle) to open it.
     await device.tap(*MIDDLE_ROW)
     level = await settled(device)
-    assert level["path"] == ["Music Assistant", "Albums"]
+    assert level["path"] == ["Library", "Albums"]
     for _ in range(3):
         await device.call("test_knob_right")
     await selected(device, 3)
@@ -309,17 +309,17 @@ async def test_browse_page(device: Device, check_screen) -> None:
     # (A long press plays an album; the host build has no long press.)
     await device.tap(*MIDDLE_ROW)
     level = await settled(device)
-    assert level["path"] == ["Music Assistant", "Albums", "Album 07"]
+    assert level["path"] == ["Library", "Albums", "Album 07"]
     assert level["items"] == []
     # Back, with the button or a swipe to the right, to where you were.
     await device.tap(*BACK)
     level = await state(device)
-    assert level["path"] == ["Music Assistant", "Albums"]
+    assert level["path"] == ["Library", "Albums"]
     assert level["selected"] == 7
     await device.swipe(*SWIPE_RIGHT)
     await device.wait_for_state("currently_active_popup", "none")
     root = await state(device)
-    assert root["path"] == ["Music Assistant"]
+    assert root["path"] == ["Library"]
     assert root["selected"] == 1
     assert device.state_of("current_page") == "browse"
     # At the top, a swipe right stays put; X leaves.
@@ -368,10 +368,33 @@ async def test_tap_a_track_plays_it_and_shows_now_playing(
     await selected(device, 2)
     await device.tap(*MIDDLE_ROW)
     level = await settled(device)
-    assert level["path"] == ["Music Assistant", "Tracks"]
+    assert level["path"] == ["Library", "Tracks"]
     # The row below the middle one: the second track.
-    await device.tap(180, 232)
+    await device.tap(180, 241)
     call = await device.wait_for_action("music_assistant.play_media")
     assert call.data["media_id"] == "library://track/1"
     assert call.data["media_type"] == "track"
     await device.wait_for_state("current_page", "media")
+
+
+async def test_two_line_title(device: Device, check_screen) -> None:
+    # A long title takes two lines, centred on the buttons, clear of the list.
+    stations = [
+        LibraryItem(f"Station {n}", "radio", f"library://radio/{n}")
+        for n in range(6)
+    ]
+    add_library(device, stations)
+    await open_browse_page(device)
+    await settled(device)
+    check_screen("media_browser_root")
+    await device.tap(*MIDDLE_ROW)  # Artists, selected; back to the root
+    await settled(device)
+    await device.tap(*BACK)
+    for _ in range(4):
+        await device.call("test_knob_right")
+    await selected(device, 4)
+    await device.tap(*MIDDLE_ROW)
+    level = await settled(device)
+    assert level["path"] == ["Library", "Radio stations"]
+    await device.settle(0.6)
+    check_screen("media_browser_two_line_title")
