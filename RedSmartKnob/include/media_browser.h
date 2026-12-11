@@ -71,14 +71,16 @@ struct Request {
 
 // The library folders at MA's root, by content id, and the media type
 // get_library lists them by. Podcasts are left out: MA lists none here, and
-// browse_media can't open their episodes (#41).
+// browse_media can't open their episodes (#41). So are audiobooks for now:
+// one Audiobookshelf per user is registered, and progress and series need
+// more than these actions give (#65).
 struct Folder {
   const char* id;
   const char* media_type;
 };
 static constexpr Folder FOLDERS[] = {
     {"artists", "artist"},     {"albums", "album"}, {"tracks", "track"},
-    {"playlists", "playlist"}, {"radio", "radio"},  {"audiobooks", "audiobook"},
+    {"playlists", "playlist"}, {"radio", "radio"},
 };
 
 inline const Folder* find_folder(const std::string& id) {

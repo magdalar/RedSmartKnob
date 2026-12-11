@@ -28,7 +28,6 @@ ROOT_FOLDERS = [
     "tracks",
     "playlists",
     "radio",
-    "audiobooks",
 ]
 
 
@@ -84,6 +83,13 @@ async def open_item(device: Device, title: str) -> dict:
 
 def ids(current: dict) -> list[str]:
     return [i["id"] for i in current["items"]]
+
+
+def track_items(count: int) -> list[LibraryItem]:
+    return [
+        LibraryItem(f"Track {n}", "track", f"library://track/{n}")
+        for n in range(1, count + 1)
+    ]
 
 
 def albums(count: int, parent: str | None = None) -> list[LibraryItem]:
@@ -205,7 +211,7 @@ async def test_failed_call(device: Device) -> None:
 
 @pytest.mark.host_only("times out after the host build's 2s")
 async def test_late_reply_is_dropped(device: Device) -> None:
-    add_library(device, albums(3) + sample_library(audiobooks=2, albums=0))
+    add_library(device, albums(3) + track_items(2))
     await command(device, "open_root")
     await settled(device)
     device.held_actions.add(GET_LIBRARY)
@@ -213,7 +219,7 @@ async def test_late_reply_is_dropped(device: Device) -> None:
     assert level["error"] == "No reply from Home Assistant"
     await command(device, "back")
     device.held_actions.clear()  # answer new calls, still holding the old one
-    level = await open_item(device, "Audiobooks")
+    level = await open_item(device, "Tracks")
     assert len(level["items"]) == 2
     # The albums' reply comes now, long after its timeout.
     before = len(device.log())
@@ -221,15 +227,15 @@ async def test_late_reply_is_dropped(device: Device) -> None:
     await asyncio.sleep(0.5)
     assert "late reply, dropped" in device.log()[before:]
     level = await state(device)
-    assert level["path"] == ["Library", "Audiobooks"]
+    assert level["path"] == ["Library", "Tracks"]
     assert [i["title"] for i in level["items"]] == [
-        "Audiobook 1",
-        "Audiobook 2",
+        "Track 1",
+        "Track 2",
     ]
 
 
 async def test_reply_for_a_level_left_is_dropped(device: Device) -> None:
-    add_library(device, albums(3) + sample_library(audiobooks=2, albums=0))
+    add_library(device, albums(3) + track_items(2))
     await command(device, "open_root")
     await settled(device)
     device.held_actions.add(GET_LIBRARY)
@@ -237,19 +243,19 @@ async def test_reply_for_a_level_left_is_dropped(device: Device) -> None:
     await command(device, "open", titles.index("Albums"))
     await command(device, "back")
     # Waits its turn: the albums' call is still in flight.
-    await command(device, "open", titles.index("Audiobooks"))
+    await command(device, "open", titles.index("Tracks"))
     await asyncio.sleep(0.3)
     assert len(device.actions_named(GET_LIBRARY)) == 1
     assert (await state(device))["loading"]
     device.release_held_actions()
     level = await settled(device)
-    assert level["path"] == ["Library", "Audiobooks"]
-    assert [i["type"] for i in level["items"]] == ["audiobook", "audiobook"]
+    assert level["path"] == ["Library", "Tracks"]
+    assert [i["type"] for i in level["items"]] == ["track", "track"]
     assert [
         c.data["media_type"] for c in device.actions_named(GET_LIBRARY)
     ] == [
         "album",
-        "audiobook",
+        "track",
     ]
     assert "level left, reply dropped" in device.log()
 
