@@ -136,7 +136,7 @@ class Browser {
   // Start over at MA's root.
   void open_root() {
     this->levels_.clear();
-    this->push_(Source::BROWSE, "", "", "Music Assistant");
+    this->push_(Source::BROWSE, "", "", "Library");
   }
 
   // Open the item at `index` on the current level, if it opens.
@@ -243,8 +243,7 @@ class Browser {
       level->items.push_back(std::move(item));
     }
     if (level->source == Source::BROWSE) {
-      if (level->id.empty() || level->title.empty())
-        level->title = json_string(page["title"]);
+      if (level->title.empty()) level->title = json_string(page["title"]);
       // The root is one page: it is filtered, so its count isn't the total.
       level->complete =
           level->id.empty() ||
