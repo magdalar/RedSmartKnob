@@ -17,7 +17,12 @@ lvgl:
       on_swipe_down:
         - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
         - script.execute: show_menu_popup
-      on_click:
+      # A double tap, not a single one: a swipe down that LVGL doesn't take as
+      # a gesture (from the very top edge, say) still ends in a click, which
+      # would open the controls instead of the menu. The big pause icon, while
+      # it shows, and the now-playing band at the bottom open them on a single
+      # tap.
+      on_double_click:
         - script.execute:
             id: show_media_controls_popup
             direction: "UP"
@@ -43,6 +48,13 @@ lvgl:
             text_font: font_icons_huge
             text: "${icon_pause}"
             hidden: true
+            clickable: true
+            # Swipes that start on it are still the page's.
+            gesture_bubble: true
+            on_click:
+              - script.execute:
+                  id: show_media_controls_popup
+                  direction: "UP"
 
         - arc:
             id: track_progress_arc_overlay
@@ -64,7 +76,9 @@ lvgl:
             clickable: false
             adjustable: false
 
-        # Translucent caption band across the lower third of the circle.
+        # Translucent caption band across the lower third of the circle, with
+        # what's playing: a tap on it opens the media controls. Swipes that
+        # start on it are still the page's.
         - obj:
             x: 0%
             y: 67%
@@ -75,7 +89,12 @@ lvgl:
             border_width: 0
             pad_all: 0
             scrollable: false
-            clickable: false
+            clickable: true
+            gesture_bubble: true
+            on_click:
+              - script.execute:
+                  id: show_media_controls_popup
+                  direction: "UP"
             widgets:
               - label:
                   id: overlay_track_artist_label

@@ -20,13 +20,16 @@ pytestmark = pytest.mark.asyncio
 async def injected_tap(device: Device, x: int, y: int) -> None:
     await device.call("test_touch_press", x=x, y=y)
     await device.caught_up()
-    await asyncio.sleep(0.15)
+    await asyncio.sleep(0.08)
     await device.call("test_touch_release")
     await device.caught_up()
 
 
-async def test_injected_tap_opens_popup(device: Device) -> None:
+async def test_injected_taps_open_popup(device: Device) -> None:
+    # A double tap on the media page opens the controls popup.
     await device.settle(1)
+    await device.knob_to_page("media")
+    await injected_tap(device, 180, 180)
     await injected_tap(device, 180, 180)
     await device.wait_for_state("currently_active_popup", "media_controls")
     # the touchscreen's on_touch ran

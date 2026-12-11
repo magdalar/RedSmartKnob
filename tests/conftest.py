@@ -692,6 +692,22 @@ class Device:
             "the firmware to finish the swipes",
         )
 
+    async def double_tap(self, x: int, y: int) -> None:
+        """Two quick taps, within LVGL's double-click time (400 ms).
+
+        The firmware times them (test_touch_swipes, standing still): sent one
+        by one, the second would come too late on a knob. Without the API
+        (HA disconnected), on the host they're mouse clicks.
+        """
+        if self.client is None:
+            for _ in range(2):
+                self.x.press(x, y)
+                await asyncio.sleep(0.08)
+                self.x.release()
+                await asyncio.sleep(0.1)
+            return
+        await self.swipes([((x, y), (x, y))] * 2, duration=0.08, gap=0.1)
+
     async def settle(self, seconds: float = 1.0) -> None:
         """Let LVGL finish animations and redraw."""
         await asyncio.sleep(seconds)

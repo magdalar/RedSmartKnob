@@ -115,7 +115,7 @@ async def test_theme(device: Device, check_screen, theme: str) -> None:
         elif view == "popup":
             await device.knob_to_page("time")
             await device.settle(1)
-            await device.tap(180, 180)
+            await device.swipe((180, 270), (180, 90))  # swipe up: the controls
             await device.wait_for_state(
                 "currently_active_popup", "media_controls"
             )

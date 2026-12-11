@@ -34,10 +34,10 @@ async def wait_for_log(device: Device, text: str, timeout: float = 5) -> None:
 
 
 async def still_responsive(device: Device) -> None:
-    """The UI still reacts: a tap on the time page opens the controls popup."""
+    """The UI still reacts: a swipe up on the time page opens the popup."""
     await device.knob_to_page("time")
     await device.settle(0.6)
-    await device.tap(180, 180)
+    await device.swipe((180, 270), (180, 90))  # swipe up: the controls
     await device.wait_for_state("currently_active_popup", "media_controls")
 
 
@@ -119,7 +119,7 @@ async def test_player_entity_that_does_not_exist(device: Device) -> None:
     # Nothing in HA answers for the configured player: the knob shows nothing
     # playing, and its controls still send actions without trouble.
     await device.settle(1)
-    await device.tap(180, 180)
+    await device.swipe((180, 270), (180, 90))  # swipe up: the controls
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.settle(0.6)
     await device.tap(180, 198)  # play/pause
@@ -221,7 +221,7 @@ async def test_audiobook_title_and_description(
         "odd_audiobook_time",
         masks=TIME_MASKS + ((0, 264, 360, 294), (0, 295, 360, 313)),
     )
-    await device.tap(180, 180)
+    await device.swipe((180, 270), (180, 90))  # swipe up: the controls
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.settle(1)
     check_screen(

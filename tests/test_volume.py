@@ -25,7 +25,7 @@ def slider_x(percent: float) -> int:
 
 
 async def open_popup(device: Device) -> None:
-    await device.tap(180, 180)
+    await device.swipe((180, 270), (180, 90))  # swipe up: the controls
     await device.wait_for_state("currently_active_popup", "media_controls")
     await device.settle(0.8)
 
