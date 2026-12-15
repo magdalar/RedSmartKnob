@@ -13,6 +13,26 @@
 # none is in flight, and media_browser_render (lvgl_page_media_browser.yaml)
 # to show the change. redsmartknob::media_browser::browser() has the levels and items.
 
+switch:
+  # The Library page is new and still rough, so it's off until turned on here.
+  # Off, the arc menu doesn't offer it, and a knob showing it goes to idle.
+  - platform: template
+    name: "Library Page: Enabled"
+    id: enable_media_browser
+    icon: "mdi:library-shelves"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - script.execute: rebuild_ui_pages
+    on_turn_off:
+      - script.execute: rebuild_ui_pages
+      - if:
+          condition:
+            lambda: 'return id(current_page_enum).current_option() == "browse";'
+          then:
+            - script.execute: navigate_to_idle
+
 esphome:
   includes:
     # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).

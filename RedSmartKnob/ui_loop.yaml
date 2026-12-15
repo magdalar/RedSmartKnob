@@ -194,9 +194,11 @@ script:
           pages.push_back("time");
           pages.push_back("media");
           pages.push_back("playlists");
-          pages.push_back("browse");
 
           // Conditionally add optional pages
+          if (id(enable_media_browser).state) {
+            pages.push_back("browse");
+          }
           if (id(enable_light_fan_page).state) {
             pages.push_back("light_fan");
           }

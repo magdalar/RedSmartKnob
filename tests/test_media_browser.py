@@ -12,10 +12,12 @@ import time
 import pytest
 
 from conftest import Device
+from conftest import wait_for
 from fake_ha import FakeMediaPlayer
 from fake_ha import FakeMusicLibrary
 from fake_ha import LibraryItem
 from fake_ha import sample_library
+from test_navigation import enable_library_page
 from test_navigation import go_to
 
 pytestmark = pytest.mark.asyncio
@@ -267,6 +269,7 @@ BACK = (94, 52)
 EXIT = (266, 52)
 SWIPE_UP = ((180, 270), (180, 90))
 SWIPE_RIGHT = ((90, 180), (270, 180))
+SWIPE_DOWN = ((180, 90), (180, 270))
 
 
 async def open_browse_page(device: Device) -> None:
@@ -404,3 +407,40 @@ async def test_two_line_title(device: Device, check_screen) -> None:
     assert level["path"] == ["Library", "Radio stations"]
     await device.settle(0.6)
     check_screen("media_browser_two_line_title")
+
+
+async def menu_pages(device: Device) -> list[str]:
+    """The pages the arc menu offers, turning the knob once round it."""
+    await device.swipe(*SWIPE_DOWN)
+    await device.wait_for_state("currently_active_popup", "menu")
+    pages = [device.state_of("menu_selection")]
+    while True:
+        await device.call("test_knob_left")
+        await device.settle(0.3)
+        page = device.state_of("menu_selection")
+        if page == pages[0]:
+            return pages
+        pages.append(page)
+
+
+async def test_library_is_off_by_default(device: Device) -> None:
+    await device.settle(1)
+    assert device.state_of("library_page__enabled") is False
+    assert "browse" not in await menu_pages(device)
+
+
+async def test_menu_offers_library_when_enabled(device: Device) -> None:
+    await device.settle(1)
+    await enable_library_page(device)
+    assert await menu_pages(device) == ["time", "media", "playlists", "browse"]
+
+
+async def test_turning_library_off_leaves_it(device: Device) -> None:
+    add_library(device, albums(3))
+    await open_browse_page(device)
+    await enable_library_page(device, False)
+    await wait_for(
+        lambda: device.state_of("current_page") != "browse",
+        5,
+        "the knob to leave the Library page",
+    )

@@ -23,7 +23,7 @@ pytestmark = pytest.mark.asyncio
 
 CENTER = (180, 180)
 RING_RADIUS = 150  # centre line of the ring: 352px across, 52px wide
-PAGES = ["time", "media", "playlists", "browse"]  # light/fan is off by default
+PAGES = ["time", "media", "playlists"]  # light/fan is off by default
 
 
 def segment_point(index: int, count: int) -> tuple[int, int]:
@@ -41,10 +41,7 @@ async def open_menu(device: Device) -> None:
     await device.settle(0.6)
 
 
-# Not on the browse page, where a swipe down scrolls the list.
-@pytest.mark.parametrize(
-    "page", [p for p in PAGES if p != "browse"] + ["light_fan"]
-)
+@pytest.mark.parametrize("page", [*PAGES, "light_fan"])
 async def test_swipe_down_opens_menu_at_current_page(
     device: Device, page: str
 ) -> None:
@@ -61,12 +58,11 @@ async def test_swipe_down_opens_menu_at_current_page(
 async def test_knob_moves_selection_and_wraps(device: Device) -> None:
     await device.settle(1)
     await open_menu(device)
-    # In a menu a swipe down opened, the knob reaches every page, browse too.
-    for page in ("media", "playlists", "browse", "time"):
+    for page in ("media", "playlists", "time"):
         await device.call("test_knob_left")
         await device.wait_for_state("menu_selection", page)
     await device.call("test_knob_right")
-    await device.wait_for_state("menu_selection", "browse")
+    await device.wait_for_state("menu_selection", "playlists")
     # Turning the knob in the menu doesn't change the page or close the menu.
     assert device.state_of("current_page") == "time"
     assert device.state_of("currently_active_popup") == "menu"
@@ -76,7 +72,7 @@ async def test_menu_offers_light_fan_page_when_enabled(device: Device) -> None:
     await device.settle(1)
     await enable_light_fan_page(device)
     await open_menu(device)
-    for page in ("media", "playlists", "browse", "light_fan", "time"):
+    for page in ("media", "playlists", "light_fan", "time"):
         await device.call("test_knob_left")
         await device.wait_for_state("menu_selection", page)
 
@@ -107,7 +103,7 @@ async def test_tap_light_fan_segment(device: Device) -> None:
     await device.settle(1)
     await enable_light_fan_page(device)
     await open_menu(device)
-    await device.tap(*segment_point(4, 5))  # upper left
+    await device.tap(*segment_point(3, 4))  # left, 9 o'clock
     await device.wait_for_state("current_page", "light_fan")
 
 
@@ -115,6 +111,7 @@ async def test_tap_bottom_segment_at_the_edge(device: Device) -> None:
     # The status icons sit at the bottom edge, over the four-item ring's
     # bottom segment (Playlists); they must not take the tap.
     await device.settle(1)
+    await enable_light_fan_page(device)
     await open_menu(device)
     await device.tap(180, 348)
     await device.wait_for_state("current_page", "playlists")
@@ -262,8 +259,8 @@ async def test_menu_screen_with_light_fan(device: Device, check_screen) -> None:
     await device.settle(1)
     await enable_light_fan_page(device)
     await open_menu(device)
-    for _ in range(4):
+    for _ in range(3):
         await device.call("test_knob_right")
     await device.wait_for_state("menu_selection", "media")
     await device.settle(0.3)
-    check_screen("menu_five_items")
+    check_screen("menu_four_items")

@@ -29,10 +29,20 @@ async def enable_light_fan_page(device: Device) -> None:
     await device.settle(0.3)
 
 
+async def enable_library_page(device: Device, on: bool = True) -> None:
+    device.client.switch_command(
+        device.entities["library_page__enabled"].key, on
+    )
+    await device.wait_for_state("library_page__enabled", on)
+    await device.settle(0.3)
+
+
 async def go_to(device: Device, page: str) -> None:
     if page == "browse":
-        # Only the arc menu opens the browse page: swipe down, turn to it, tap
-        # the middle.
+        # Only the arc menu opens the browse page, once it's turned on: swipe
+        # down, turn to it, tap the middle.
+        if not device.state_of("library_page__enabled"):
+            await enable_library_page(device)
         await device.swipe(*SWIPE_DOWN)
         await device.wait_for_state("currently_active_popup", "menu")
         for _ in range(6):
