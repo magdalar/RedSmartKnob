@@ -5,6 +5,7 @@ substitutions:
   font_size_normal: 20
   font_size_large: 28
   font_size_huge: 80
+  font_size_letter: 60
   font_size_button: 44
 
   # http://materialdesignicons.com/cdn/7.4.47/
@@ -160,6 +161,16 @@ font:
   - id: theme_font_large
     file: ${font}
     size: ${font_size_large}
+    bpp: 4
+    glyphsets:
+      - GF_Latin_Core
+      - GF_Greek_Core
+      - GF_Cyrillic_Core
+
+  # The letter the Library page shows while a flick jumps by letter.
+  - id: theme_font_letter
+    file: ${font}
+    size: ${font_size_letter}
     bpp: 4
     glyphsets:
       - GF_Latin_Core
