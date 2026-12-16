@@ -20,12 +20,15 @@
 // script, media_browser_call.
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
 #include "esphome/components/json/json_util.h"
 #include "esphome/core/log.h"
+#include "list_scroll.h"
 
 namespace redsmartknob::media_browser {
 
@@ -42,6 +45,7 @@ struct Item {
   std::string id;        // content id or MA URI
   std::string type;      // content type or MA media type
   std::string thumbnail;
+  std::string letter;  // what it sorts under (letter_of)
   bool can_play = false;
   bool can_expand = false;
 };
@@ -125,6 +129,39 @@ inline std::string library_template() {
          "[]) | map(attribute='name') | join(', '), 'img': i.get('image')}] -%}"
          "{%- endfor -%}"
          "{{ {'items': ns.items} | to_json }}";
+}
+
+// The letter a title sorts under, near enough to Music Assistant's sort
+// names: a leading article dropped ("The Beatles" under B), letters upper
+// case, digits and signs under "#". Other scripts give their first
+// character, whole (UTF-8).
+inline std::string letter_of(const std::string& title) {
+  static const char* const ARTICLES[] = {"the ", "a ",   "an ",  "de ",
+                                         "la ",  "le ",  "les ", "el ",
+                                         "los ", "las ", "dj "};
+  size_t start = 0;
+  while (start < title.size() && title[start] == ' ') start++;
+  for (const char* article : ARTICLES) {
+    const size_t n = strlen(article);
+    if (title.size() <= start + n) continue;
+    bool match = true;
+    for (size_t i = 0; i < n && match; i++)
+      match = tolower((unsigned char)title[start + i]) == article[i];
+    if (match) {
+      start += n;
+      break;
+    }
+  }
+  if (start >= title.size()) return "#";
+  const unsigned char c = title[start];
+  if (c < 0x80) {
+    if (isalpha(c)) return std::string(1, (char)toupper(c));
+    return "#";
+  }
+  size_t end = start + 1;
+  while (end < title.size() && ((unsigned char)title[end] & 0xC0) == 0x80)
+    end++;
+  return title.substr(start, end - start);
 }
 
 // What can be opened among library items: the rest only play.
@@ -236,6 +273,7 @@ class Browser {
           item.title.erase(0, prefix.size());
         }
       }
+      item.letter = letter_of(item.title);
       // At MA's root, only the library folders: the rest are HA's media
       // sources, whose thumbnails need HA's auth.
       if (level->id.empty() && level->source == Source::BROWSE &&
@@ -300,6 +338,29 @@ class Browser {
   size_t selected() const {
     const Level* level = this->top();
     return level == nullptr ? 0 : level->selected;
+  }
+
+  // Where a letter step from `from` lands among the loaded items: forward,
+  // the first item of the next letter; back, the first of this letter, or of
+  // the one before if `from` is already there. `from` itself when there is
+  // no such item (yet).
+  size_t letter_step(size_t from, int direction) const {
+    const Level* level = this->top();
+    if (level == nullptr || from >= level->items.size()) return from;
+    const std::vector<Item>& items = level->items;
+    size_t i = from;
+    if (direction > 0) {
+      while (i < items.size() && items[i].letter == items[from].letter) i++;
+      return i < items.size() ? i : from;
+    }
+    // The start of this letter's run...
+    while (i > 0 && items[i - 1].letter == items[from].letter) i--;
+    if (i < from) return i;
+    // ...or of the one before.
+    if (i == 0) return from;
+    i--;
+    while (i > 0 && items[i - 1].letter == items[i].letter) i--;
+    return i;
   }
 
   // A page of the current level is wanted or on its way.
@@ -411,6 +472,12 @@ class Browser {
 
 inline Browser& browser() {
   static Browser instance;
+  return instance;
+}
+
+// The Library page's drags and flicks (lvgl_page_media_browser.yaml).
+inline list_scroll::Scroller& scroller() {
+  static list_scroll::Scroller instance;
   return instance;
 }
 

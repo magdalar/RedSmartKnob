@@ -168,14 +168,17 @@ class RealDevice(Device):
         end: tuple[int, int],
         duration: float = 0.3,
         steps: int = 60,
+        hold: float = 0,
+        flick: bool = False,
     ) -> None:
         """Swipe on the knob itself (test_touch_swipe).
 
         Moves sent one by one over the network arrive in bursts, and LVGL drops
         a gesture when one of its reads sees no movement; so the knob times the
-        steps. `steps` is the host's and is ignored here.
+        steps. `steps` is the host's and is ignored here, and so are `hold` and
+        `flick`: the knob always holds still 60 ms before lifting.
         """
-        del steps
+        del steps, hold, flick
         await self._on_knob(
             lambda: self.x.swipe(start, end, round(duration * 1000)), "swipe"
         )

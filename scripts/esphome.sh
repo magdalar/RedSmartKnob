@@ -10,8 +10,10 @@
 # them and rebuilds incrementally. ESPHOME_BUILD_CACHE moves that root.
 #
 # ESPHOME_VERSION picks another release to try; its cache is kept. Running the
-# pinned version removes the caches of older versions, which CI has moved past,
-# unless ESPHOME_KEEP_CACHES=1 (for bisecting, or comparing versions).
+# pinned version removes the caches of versions older than both this checkout's
+# pin and origin's default branch's, which CI has moved past, unless
+# ESPHOME_KEEP_CACHES=1 (for bisecting, or comparing versions). So a branch that
+# bumps the pin leaves the cache that main's builds still use.
 #
 # One lock per version: two runs of the same version (from other worktrees or
 # sessions) take turns rather than share a build directory. A caller that
@@ -35,10 +37,18 @@ fi
 mkdir -p "$ESPHOME_DATA_DIR"
 
 if [ "$version" = "$pinned" ] && [ -z "${ESPHOME_KEEP_CACHES:-}" ]; then
+  # The oldest version still in use: this checkout's pin, or the default
+  # branch's if that is older (just this pin when origin/HEAD is unknown).
+  keep="$pinned"
+  main_pinned="$(git -C "$repo" show origin/HEAD:.esphome-version 2> /dev/null \
+    | tr -d '[:space:]')" || true
+  if [ -n "$main_pinned" ]; then
+    keep="$(printf '%s\n%s\n' "$main_pinned" "$pinned" | sort -V | head -n1)"
+  fi
   for dir in "$root"/*/; do
     old="$(basename "$dir")"
-    [ "$old" != "$pinned" ] || continue
-    oldest="$(printf '%s\n%s\n' "$old" "$pinned" | sort -V | head -n1)"
+    [ "$old" != "$keep" ] || continue
+    oldest="$(printf '%s\n%s\n' "$old" "$keep" | sort -V | head -n1)"
     [ "$oldest" = "$old" ] || continue
     # Skip it if something is still building with that version.
     if flock -n "$root/$old.lock" rm -rf "$root/$old"; then

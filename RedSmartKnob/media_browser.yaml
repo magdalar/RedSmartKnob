@@ -36,12 +36,15 @@ switch:
 esphome:
   includes:
     # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
+    - include/list_scroll.h
     - include/media_browser.h
 
 script:
   - id: media_browser_open_root
     then:
-      - lambda: redsmartknob::media_browser::browser().open_root();
+      - lambda: |-
+          redsmartknob::media_browser::scroller().stop();
+          redsmartknob::media_browser::browser().open_root();
       - script.execute: media_browser_pump
       - script.execute: media_browser_render
 
@@ -49,6 +52,7 @@ script:
     parameters:
       index: int
     then:
+      - lambda: redsmartknob::media_browser::scroller().stop();
       - if:
           condition:
             lambda: 'return redsmartknob::media_browser::browser().open(index);'
@@ -58,7 +62,9 @@ script:
 
   - id: media_browser_back
     then:
-      - lambda: redsmartknob::media_browser::browser().back();
+      - lambda: |-
+          redsmartknob::media_browser::scroller().stop();
+          redsmartknob::media_browser::browser().back();
       - script.execute: media_browser_render
 
   - id: media_browser_more

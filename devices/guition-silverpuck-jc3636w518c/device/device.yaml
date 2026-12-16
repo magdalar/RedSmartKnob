@@ -5,6 +5,9 @@ esp32:
   flash_size: 16MB
   framework:
     type: esp-idf
+    sdkconfig_options:
+      # ESP-IDF 6: ringbuf_in_iram only keeps the ISR functions in IRAM.
+      CONFIG_RINGBUF_IN_IRAM: "y"
     advanced:
       # These should perform better with i2s audio in iram.
       freertos_in_iram: true
