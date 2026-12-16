@@ -268,8 +268,16 @@ MIDDLE_ROW = (180, 195)
 BACK = (94, 52)
 EXIT = (266, 52)
 SWIPE_UP = ((180, 270), (180, 90))
+ROW_HEIGHT = 46  # px dragged per row
 SWIPE_RIGHT = ((90, 180), (270, 180))
 SWIPE_DOWN = ((180, 90), (180, 270))
+
+
+def drag_rows(rows: int, x: int = 180) -> tuple[tuple[int, int], ...]:
+    """A drag that moves the selection `rows` down the list (up if < 0)."""
+    middle = 195
+    half = rows * ROW_HEIGHT // 2
+    return ((x, middle + half), (x, middle - half))
 
 
 async def open_browse_page(device: Device) -> None:
@@ -310,9 +318,12 @@ async def test_browse_page(device: Device, check_screen) -> None:
     await selected(device, 3)
     await device.call("test_knob_left")
     await selected(device, 2)
-    # A swipe moves a screenful.
-    await device.swipe(*SWIPE_UP)
+    # A drag moves the selection a row per row dragged; held still before
+    # lifting, it stops there.
+    await device.swipe(*drag_rows(5), duration=1.5, hold=0.3)
     await selected(device, 7)
+    await device.settle(0.3)
+    assert (await state(device))["selected"] == 7
     await device.settle(0.6)
     check_screen("media_browser_albums")
     # (A long press plays an album; the host build has no long press.)
@@ -337,6 +348,78 @@ async def test_browse_page(device: Device, check_screen) -> None:
     assert device.state_of("current_page") == "browse"
     await device.tap(*EXIT)
     await device.wait_for_state("current_page", "time")
+
+
+def artists(names: list[str]) -> list[LibraryItem]:
+    return [
+        LibraryItem(name, "artist", f"library://artist/{n}")
+        for n, name in enumerate(names)
+    ]
+
+
+async def open_folder_on_page(device: Device, folder: int) -> dict:
+    """Open the root's `folder`th folder on the page, by knob and tap."""
+    await open_browse_page(device)
+    await settled(device)
+    for _ in range(folder):
+        await device.call("test_knob_right")
+    await selected(device, folder)
+    await device.tap(*MIDDLE_ROW)
+    return await settled(device)
+
+
+async def test_drag_is_not_a_tap(device: Device) -> None:
+    add_library(device, albums(12))
+    level = await open_folder_on_page(device, 1)
+    assert level["path"] == ["Library", "Albums"]
+    # A drag that ends back where it started opens nothing.
+    await device.swipe((180, 195), (180, 120), duration=0.6)
+    await device.swipe((180, 120), (180, 195), duration=0.6, hold=0.3)
+    await device.settle(0.8)
+    level = await state(device)
+    assert level["path"] == ["Library", "Albums"]
+
+
+async def test_flick_coasts_on(device: Device) -> None:
+    add_library(device, albums(40))
+    await open_folder_on_page(device, 1)
+    # Lifted while moving, the list coasts past the rows dragged, and stops.
+    await device.swipe(*drag_rows(3), duration=0.25, flick=True)
+    await wait_for(
+        lambda: device.state_of("current_page") == "browse", 1, "the page"
+    )
+    deadline = time.monotonic() + 5
+    last = -1
+    while True:
+        current = (await state(device))["selected"]
+        if current == last and current > 3:
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError(f"still at {current}")
+        last = current
+        await asyncio.sleep(0.5)
+    assert 4 <= current <= 15, current
+    # A flick down comes back up.
+    await device.swipe(*drag_rows(-3), duration=0.25, flick=True)
+    await device.settle(2)
+    assert (await state(device))["selected"] < current - 3
+
+
+async def test_fast_flick_jumps_by_letter(device: Device) -> None:
+    names = [
+        f"{letter} Artist {n}" for letter in "ABCDEFGHIJ" for n in range(3)
+    ]
+    add_library(device, artists(names))
+    level = await open_folder_on_page(device, 0)
+    assert level["path"] == ["Library", "Artists"]
+    assert level["count"] == 30
+    # Fast and far: it lands on the first artist of a letter, further on than
+    # rows alone would go.
+    await device.swipe(*drag_rows(5), duration=0.08, steps=20, flick=True)
+    await device.settle(2)
+    current = await state(device)
+    assert current["selected"] % 3 == 0, current["selected"]
+    assert current["selected"] >= 9, current["selected"]
 
 
 async def test_album_tracks_show_their_artist(device: Device) -> None:
