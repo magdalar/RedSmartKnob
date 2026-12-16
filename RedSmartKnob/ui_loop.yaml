@@ -209,12 +209,14 @@ script:
           id: status_icon_api_status
           text: "${icon_wifi}"
       - script.execute: reset_idle_timer
+      - script.execute: update_now_playing_text
 
   - id: api_disconnected
     then:
       - lvgl.label.update:
           id: status_icon_api_status
           text: "${icon_wifi_disconnected}"
+      - script.execute: update_now_playing_text
 
   - id: standby_screen_activity
     mode: restart
