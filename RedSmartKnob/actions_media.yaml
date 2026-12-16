@@ -21,6 +21,14 @@ globals:
   - id: last_posted_duration_secs
     type: int
     initial_value: '-1'
+  # The playing track as HA or sendspin last sent it; update_now_playing_text
+  # shows it, or a status while there's none.
+  - id: media_artist_name
+    type: std::string
+  - id: media_track_name
+    type: std::string
+  - id: media_album_name
+    type: std::string
 
 select:
   - platform: template
@@ -89,6 +97,8 @@ esphome:
   includes:
     # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
     - include/media_label_text.h
+    - include/network_status.h
+    - include/now_playing_text.h
   on_boot:
     # HA sensors setup runs at AFTER_CONNECTION (100). So long as we run after
     # DATA (600), we should be good.
@@ -104,6 +114,7 @@ esphome:
               id(preference_media_player_entity).publish_state(new_entity);
             }
         - script.execute: update_playlist_labels
+        - script.execute: update_now_playing_text
 
 script:
   - id: delayed_condition_album_art_placeholder
@@ -426,16 +437,8 @@ script:
     then:
       - lambda: |-
           ESP_LOGD("actions_media", "Music track: %s", track_name.c_str());
-      - lvgl.label.update:
-          id:
-            - overlay_track_name_label
-            - controls_track_name_label
-            - time_track_name_label
-          text: !lambda |-
-            return redsmartknob::media_label_text(track_name);
-          anim_duration: !lambda |-
-            return std::max<int>(
-                8000, redsmartknob::media_label_text(track_name).length() * 200);
+          id(media_track_name) = track_name;
+      - script.execute: update_now_playing_text
 
   - id: handle_media_artist_changed
     parameters:
@@ -443,16 +446,8 @@ script:
     then:
       - lambda: |-
           ESP_LOGD("actions_media", "Music artist: %s", artist_name.c_str());
-      - lvgl.label.update:
-          id:
-            - overlay_track_artist_label
-            - controls_track_artist_label
-            - time_track_artist_label
-          text: !lambda |-
-            return redsmartknob::media_label_text(artist_name);
-          anim_duration: !lambda |-
-            return std::max<int>(
-                8000, redsmartknob::media_label_text(artist_name).length() * 200);
+          id(media_artist_name) = artist_name;
+      - script.execute: update_now_playing_text
 
   - id: handle_media_album_changed
     parameters:
@@ -460,16 +455,44 @@ script:
     then:
       - lambda: |-
           ESP_LOGD("actions_media", "Music album: %s", album_name.c_str());
-      - lvgl.label.update:
-          id:
-            - overlay_track_album_label
-            - controls_track_album_label
-            - time_track_album_label
-          text: !lambda |-
-            return redsmartknob::media_label_text(album_name);
-          anim_duration: !lambda |-
-            return std::max<int>(
-                8000, redsmartknob::media_label_text(album_name).length() * 200);
+          id(media_album_name) = album_name;
+      - script.execute: update_now_playing_text
+
+  # Fill the artist, track and album labels of every Now Playing view: the
+  # track, or while there's none, whether the knob still waits for Wi-Fi or
+  # Home Assistant (include/now_playing_text.h). Runs when a line changes and
+  # when Wi-Fi or Home Assistant comes or goes. Labels whose text stays are
+  # left alone, so their scrolling doesn't restart.
+  - id: update_now_playing_text
+    then:
+      - lambda: |-
+          const redsmartknob::NowPlayingText text = redsmartknob::now_playing_text(
+              id(media_artist_name), id(media_track_name), id(media_album_name),
+              redsmartknob::network_connected(), id(api_ready));
+          const std::pair<lv_obj_t*, const std::string*> labels[] = {
+              {id(overlay_track_artist_label), &text.artist},
+              {id(controls_track_artist_label), &text.artist},
+              {id(time_track_artist_label), &text.artist},
+              {id(overlay_track_name_label), &text.track},
+              {id(controls_track_name_label), &text.track},
+              {id(time_track_name_label), &text.track},
+              {id(overlay_track_album_label), &text.album},
+              {id(controls_track_album_label), &text.album},
+              {id(time_track_album_label), &text.album},
+          };
+          bool changed = false;
+          for (const auto& [label, line] : labels) {
+            if (*line == lv_label_get_text(label)) continue;
+            changed = true;
+            lv_label_set_text(label, line->c_str());
+            // Long lines scroll at a readable pace.
+            lv_obj_set_style_anim_duration(
+                label, std::max<int>(8000, line->length() * 200), LV_PART_MAIN);
+          }
+          if (changed) {
+            ESP_LOGD("actions_media", "Now playing: %s | %s | %s", text.artist.c_str(),
+                     text.track.c_str(), text.album.c_str());
+          }
 
   - id: handle_playlist_shuffle
     parameters:

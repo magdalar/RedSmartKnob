@@ -84,3 +84,25 @@ async def test_boots_without_ha(device: Device) -> None:
     await wait_for_log(device, "Music track: Track 1")
     await device.settle(1)
     assert not same(status_icon(device), offline_icon)
+
+
+@pytest.mark.no_ha
+async def test_now_playing_says_when_ha_is_missing(device: Device) -> None:
+    """Without a track, Now Playing says what the knob waits for."""
+    await wait_for_log(
+        device, "Now playing:  | Not connected | Waiting for Home Assistant"
+    )
+
+    # Connected, but no player has named a track.
+    await device.connect_ha()
+    await wait_for_log(device, "Now playing:  | Nothing playing | ")
+
+    device.add_ha_entity(FakeMediaPlayer(playing=True))
+    await wait_for_log(device, "Music track: Track 1")
+    await wait_for_log(device, "| Track 1 |")
+
+    # A known track stays while HA is away.
+    await device.disconnect_ha()
+    await wait_for_log(device, "Home Assistant disconnected.")
+    await device.settle(0.5)
+    assert device.log().count("Waiting for Home Assistant") == 1

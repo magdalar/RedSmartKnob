@@ -6,6 +6,13 @@ wifi:
     ssid: "${friendly_name} Fallback"
     password: "fallback"
 
+  # The Now Playing views say whether the knob waits for Wi-Fi or for Home
+  # Assistant (update_now_playing_text).
+  on_connect:
+    - script.execute: update_now_playing_text
+  on_disconnect:
+    - script.execute: update_now_playing_text
+
 captive_portal:
 
 # The captive portal's HTTP server also serves the settings import/export page,

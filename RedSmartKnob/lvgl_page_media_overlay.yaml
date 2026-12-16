@@ -104,7 +104,7 @@ lvgl:
                   text_align: CENTER
                   styles: rsk_font_color2
                   text_font: theme_font_normal
-                  text: "Unknown Artist"
+                  text: ""
               - label:
                   id: overlay_track_name_label
                   align: TOP_MID
@@ -114,7 +114,7 @@ lvgl:
                   text_align: CENTER
                   styles: rsk_font_color
                   text_font: theme_font_large
-                  text: "Unknown Track"
+                  text: "Not connected"
               - label:
                   id: overlay_track_album_label
                   align: TOP_MID
@@ -124,7 +124,7 @@ lvgl:
                   text_align: CENTER
                   styles: rsk_font_color2
                   text_font: theme_font_small
-                  text: "Unknown Album"
+                  text: ""
               - label:
                   id: overlay_play_pause_indicator_label
                   align: TOP_MID
@@ -141,6 +141,6 @@ lvgl:
                   text_align: CENTER
                   styles: rsk_font_color2
                   text_font: theme_font_small
-                  text: "00:00 / 99:99"
+                  text: ""
 
 # vim: set tabstop=2 shiftwidth=2 expandtab:

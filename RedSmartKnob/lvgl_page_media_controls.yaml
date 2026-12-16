@@ -57,7 +57,7 @@ lvgl:
                   styles: rsk_font_color2
                   text_font: theme_font_normal
                   long_mode: SCROLL_CIRCULAR
-                  text: "Unknown Artist"
+                  text: ""
               - label:
                   id: controls_track_name_label
                   align: CENTER
@@ -65,7 +65,7 @@ lvgl:
                   width: 90%
                   text_font: theme_font_large
                   long_mode: SCROLL_CIRCULAR
-                  text: "Unknown Track"
+                  text: "Not connected"
               - label:
                   id: controls_track_album_label
                   align: CENTER
@@ -74,7 +74,7 @@ lvgl:
                   styles: rsk_font_color2
                   text_font: theme_font_small
                   long_mode: SCROLL_CIRCULAR
-                  text: "Unknown Album"
+                  text: ""
               - label:
                   id: controls_play_pause_indicator_label
                   align: BOTTOM_MID
@@ -91,7 +91,7 @@ lvgl:
                   text_align: CENTER
                   styles: rsk_font_color2
                   text_font: theme_font_small
-                  text: "00:00 / 99:99"
+                  text: ""
 
         - obj:
             align: CENTER
