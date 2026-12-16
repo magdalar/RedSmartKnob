@@ -234,13 +234,13 @@ script:
           id:
             - overlay_huge_play_pause_indicator
           hidden: true
+      # The small icons show only with a track (update_now_playing_text).
       - lvgl.label.update:
           id:
             - overlay_play_pause_indicator_label
             - controls_play_pause_indicator_label
             - time_play_pause_indicator_label
           text: "${icon_play}"
-          hidden: false
       # TODO: consider this, if we don't get triggered every track change
       # - script.execute: reset_idle_timer
 
@@ -259,15 +259,18 @@ script:
           ESP_LOGI("actions_media", "Media paused playing.");
           id(is_media_playing) = false;
           id(media_sleep_timer)->stop();
-      # Display a paused icon overlay.
+      # Display a paused icon overlay. The small icons show only with a track
+      # (update_now_playing_text).
+      - lvgl.label.update:
+          id: overlay_huge_play_pause_indicator
+          text: "${icon_pause}"
+          hidden: false
       - lvgl.label.update:
           id:
-            - overlay_huge_play_pause_indicator
             - overlay_play_pause_indicator_label
             - controls_play_pause_indicator_label
             - time_play_pause_indicator_label
           text: "${icon_pause}"
-          hidden: false
 
   - id: handle_media_stopped
     then:
@@ -275,17 +278,19 @@ script:
           ESP_LOGI("actions_media", "Media stopped playing.");
           id(is_media_playing) = false;
           id(media_sleep_timer)->stop();
-      # Display a stopped icon overlay.
+      # Display a stopped icon overlay. Always use pause, as it typically says
+      # stopped even when pausing. The small icons show only with a track
+      # (update_now_playing_text).
+      - lvgl.label.update:
+          id: overlay_huge_play_pause_indicator
+          text: "${icon_pause}"
+          hidden: false
       - lvgl.label.update:
           id:
-            - overlay_huge_play_pause_indicator
             - overlay_play_pause_indicator_label
             - controls_play_pause_indicator_label
             - time_play_pause_indicator_label
-          # Always use pause, as it typically says stopped even when pausing.
-          #text: "${icon_stop}"
           text: "${icon_pause}"
-          hidden: false
 
   - id: handle_media_volume_muted
     then:
@@ -492,6 +497,22 @@ script:
           if (changed) {
             ESP_LOGD("actions_media", "Now playing: %s | %s | %s", text.artist.c_str(),
                      text.track.c_str(), text.album.c_str());
+          }
+          // The small play/pause icons go with a track: without one they'd
+          // float by an empty time.
+          const bool has_track =
+              !redsmartknob::media_label_text(id(media_track_name)).empty();
+          for (lv_obj_t* icon : {id(overlay_play_pause_indicator_label),
+                                 id(controls_play_pause_indicator_label),
+                                 id(time_play_pause_indicator_label)}) {
+            if (lv_obj_has_flag(icon, LV_OBJ_FLAG_HIDDEN) != has_track) continue;
+            ESP_LOGD("actions_media", "Play/pause icon %s",
+                     has_track ? "shown" : "hidden");
+            if (has_track) {
+              lv_obj_clear_flag(icon, LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+            }
           }
 
   - id: handle_playlist_shuffle

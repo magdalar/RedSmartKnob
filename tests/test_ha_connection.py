@@ -106,3 +106,15 @@ async def test_now_playing_says_when_ha_is_missing(device: Device) -> None:
     await wait_for_log(device, "Home Assistant disconnected.")
     await device.settle(0.5)
     assert device.log().count("Waiting for Home Assistant") == 1
+
+
+@pytest.mark.no_ha
+async def test_play_pause_icon_waits_for_a_track(device: Device) -> None:
+    """The small play/pause icons by the track time show only with a track."""
+    await device.connect_ha()
+    await wait_for_log(device, "Now playing:  | Nothing playing | ")
+    await device.settle(0.5)
+    assert "Play/pause icon shown" not in device.log()
+
+    device.add_ha_entity(FakeMediaPlayer(playing=True))
+    await wait_for_log(device, "Play/pause icon shown")

@@ -68,8 +68,8 @@ Browser library_of(const std::vector<std::string>& titles) {
 }
 
 TEST(MediaBrowserLetterStep, Forward) {
-  Browser b = library_of({"2Pac", "Abba", "Air", "The Beatles", "Bjork",
-                          "Cher", "Queen"});
+  Browser b = library_of(
+      {"2Pac", "Abba", "Air", "The Beatles", "Bjork", "Cher", "Queen"});
   EXPECT_EQ(b.item(3)->letter, "B");
   EXPECT_EQ(b.letter_step(0, 1), 1u);  // # -> A
   EXPECT_EQ(b.letter_step(1, 1), 3u);  // A -> B
@@ -80,8 +80,8 @@ TEST(MediaBrowserLetterStep, Forward) {
 }
 
 TEST(MediaBrowserLetterStep, Back) {
-  Browser b = library_of({"2Pac", "Abba", "Air", "The Beatles", "Bjork",
-                          "Cher", "Queen"});
+  Browser b = library_of(
+      {"2Pac", "Abba", "Air", "The Beatles", "Bjork", "Cher", "Queen"});
   EXPECT_EQ(b.letter_step(4, -1), 3u);  // inside B: to B's start
   EXPECT_EQ(b.letter_step(3, -1), 1u);  // at B's start: to A's
   EXPECT_EQ(b.letter_step(1, -1), 0u);
