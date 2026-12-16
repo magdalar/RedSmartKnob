@@ -84,6 +84,7 @@ lvgl:
                   styles: rsk_font_color2
                   text_font: font_icons_small
                   text: "${icon_pause}"
+                  hidden: true
               - label:
                   id: controls_track_time_label
                   align: BOTTOM_MID
