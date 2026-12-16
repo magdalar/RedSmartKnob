@@ -149,6 +149,13 @@ script:
       - lambda: |-
           // px between the play/pause icon and the position
           constexpr int ICON_GAP = 6;
+          // Sendspin reports NaN until it knows the track (after a boot, say).
+          // Cast to int that is INT32_MAX on the ESP32, shown as 596523:14:07,
+          // so an unknown position counts as 0 and an unknown length blanks
+          // the time.
+          const bool known = std::isfinite(duration_secs) && duration_secs > 0;
+          if (!known) duration_secs = 0;
+          if (!std::isfinite(position_secs) || position_secs < 0) position_secs = 0;
           if (position_secs == id(last_posted_position_secs) &&
               duration_secs == id(last_posted_duration_secs)) {
             return;
@@ -180,7 +187,9 @@ script:
 
           // Create a temporary buffer to hold the formatted text.
           char buffer[32];
-          if (dur_hours > 0) {
+          if (!known) {
+            buffer[0] = '\0';
+          } else if (dur_hours > 0) {
             snprintf(buffer, sizeof(buffer), "%02d:%02d:%02d / %02d:%02d:%02d",
                      pos_hours, pos_min, pos_sec, dur_hours, dur_min, dur_sec);
           } else {
