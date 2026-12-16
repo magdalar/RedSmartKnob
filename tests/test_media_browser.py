@@ -465,17 +465,16 @@ async def test_letter_index(device: Device) -> None:
     current = await letters_loaded(device)
     # In the fake's order (by lower-case name: "(what's...", "2pac",
     # "abba", "bjork", "elbow", "kino ...", "queen", "the beatles", "émilie
-    # simon"), the letters as MA's sort names have them.
+    # simon"), the letters as MA's sort names have them: W, #, A, B, E, K, Q,
+    # B, E. MA would sort the first and the last two elsewhere; the index
+    # keeps the letters that go forward through the alphabet.
     assert current["letters"] == [
-        ["W", 0],
         ["#", 1],
         ["A", 2],
         ["B", 3],
         ["E", 4],
         ["K", 5],
         ["Q", 45],
-        ["B", 46],
-        ["E", 47],
     ]
     assert current["total"] == 48
     call = device.actions_named(GET_LIBRARY)[-1]

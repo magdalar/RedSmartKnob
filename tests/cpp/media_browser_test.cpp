@@ -11,7 +11,46 @@
 namespace {
 
 using redsmartknob::media_browser::Browser;
+using redsmartknob::media_browser::clean_letters;
+using redsmartknob::media_browser::Letter;
 using redsmartknob::media_browser::letter_of;
+
+std::string letters_of(const std::vector<Letter>& letters) {
+  std::string out;
+  for (const Letter& entry : letters)
+    out += entry.letter + std::to_string(entry.start) + " ";
+  return out;
+}
+
+TEST(MediaBrowserCleanLetters, DropsRunsInsideAnotherLetter) {
+  // As found in a real library: MA sorts a few by their own sort names.
+  const std::vector<Letter> found = {
+      {"#", 0},    {"A", 12},   {"B", 140},  {"Β", 267},  {"B", 268},
+      {"C", 282},  {"#", 404},  {"C", 405},  {"D", 414},  {"S", 523},
+      {"D", 524},  {"E", 555},  {"T", 1916}, {"C", 1942}, {"T", 1943},
+      {"M", 1944}, {"T", 1945}, {"U", 2015}};
+  EXPECT_EQ(letters_of(clean_letters(found, 2136)),
+            "#0 A12 B140 C282 D414 E555 T1916 U2015 ");
+}
+
+TEST(MediaBrowserCleanLetters, KeepsTheAlphabetGoingForward) {
+  // Of C (4 items) and B (3), the bigger.
+  EXPECT_EQ(
+      letters_of(clean_letters({{"A", 0}, {"C", 5}, {"B", 9}, {"D", 12}}, 20)),
+      "A0 C5 D12 ");
+  EXPECT_EQ(
+      letters_of(clean_letters({{"A", 0}, {"C", 5}, {"B", 6}, {"D", 12}}, 20)),
+      "A0 B6 D12 ");
+  // A wrong first letter doesn't take the rest with it.
+  EXPECT_EQ(letters_of(clean_letters(
+                {{"W", 0}, {"#", 1}, {"A", 2}, {"B", 3}, {"K", 5}}, 40)),
+            "#1 A2 B3 K5 ");
+  // Other scripts come after Z.
+  EXPECT_EQ(
+      letters_of(clean_letters({{"Y", 0}, {"Z", 3}, {"К", 5}, {"М", 8}}, 10)),
+      "Y0 Z3 К5 М8 ");
+  EXPECT_EQ(letters_of(clean_letters({}, 0)), "");
+}
 
 TEST(MediaBrowserLetter, FirstLetterUpperCase) {
   EXPECT_EQ(letter_of("abba"), "A");

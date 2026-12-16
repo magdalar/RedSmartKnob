@@ -55,9 +55,18 @@ class Scroller {
   }
 
   // A finger comes down. One that catches a coasting list stops it, and drags
-  // from there: it isn't a tap.
+  // from there: it isn't a tap. A flick from there the same way adds to the
+  // speed it had: flick again to go faster, and on into letters.
   void press(int x, int y, uint32_t now) {
     const bool caught = this->mode_ == Mode::COASTING;
+    this->caught_speed_ = 0;
+    this->caught_by_letter_ = false;
+    if (caught) {
+      this->caught_speed_ =
+          this->by_letter_ ? this->velocity_ * this->config_.rows_per_letter
+                           : this->velocity_;
+      this->caught_by_letter_ = this->by_letter_;
+    }
     this->mode_ = caught ? Mode::DRAGGING : Mode::PRESSED;
     this->moved_ = caught;
     this->sideways_ = false;
@@ -100,19 +109,28 @@ class Scroller {
       return false;
     }
     // rows/ms, + down the list
-    const float speed = this->release_speed_(now) / this->config_.row_height;
-    this->last_speed_ = speed;
+    float speed = this->release_speed_(now) / this->config_.row_height;
     this->mode_ = Mode::IDLE;
-    return this->fling(speed, now);
+    bool by_letter = false;
+    if (std::fabs(speed) >= this->config_.fling_min &&
+        speed * this->caught_speed_ > 0) {
+      // Flicked on the way it was going: faster, and still by letter.
+      speed += this->caught_speed_;
+      by_letter = this->caught_by_letter_;
+    }
+    this->last_speed_ = speed;
+    return this->fling(speed, now, by_letter);
   }
 
   // Coasts as after a flick at `speed` rows/ms (+ down the list), from the
-  // step reached. False if that is too slow to coast.
-  bool fling(float speed, uint32_t now) {
+  // step reached; by letter if that fast, or `by_letter`. False if it is too
+  // slow to coast.
+  bool fling(float speed, uint32_t now, bool by_letter = false) {
     if (std::fabs(speed) < this->config_.fling_min) return false;
     this->pos_ = (float)this->taken_;
     this->velocity_ = speed;
-    this->by_letter_ = std::fabs(speed) >= this->config_.letter_min;
+    this->by_letter_ =
+        by_letter || std::fabs(speed) >= this->config_.letter_min;
     if (this->by_letter_) this->velocity_ /= this->config_.rows_per_letter;
     this->mode_ = Mode::COASTING;
     this->last_tick_ = now;
@@ -161,7 +179,7 @@ class Scroller {
   // list: a click or long press it ends in is not a tap.
   bool moved() const { return this->moved_; }
   // The last drag's speed as the finger lifted, in rows/ms (+ for finger
-  // up), for the log.
+  // up), with that of a coast it caught, for the log.
   float release_speed() const { return this->last_speed_; }
 
  protected:
@@ -212,6 +230,9 @@ class Scroller {
   int taken_ = 0;         // steps handed out so far
   float velocity_ = 0;    // steps/ms, while coasting
   float last_speed_ = 0;  // rows/ms, at the last release
+  // The speed (rows/ms) of the coast this press caught, if it did.
+  float caught_speed_ = 0;
+  bool caught_by_letter_ = false;
   uint32_t last_tick_ = 0;
   Sample sample_buf_[MAX_SAMPLES] = {};
   int samples_ = 0;

@@ -84,6 +84,7 @@ struct Level {
   // The letter index (library folders): letters in order, built a chunk at
   // a time; total is the item count once it is all in, else -1.
   std::vector<Letter> letters;
+  std::vector<Letter> letters_found;  // as the chunks had them
   // The next chunk to ask for; -1: none asked for yet, -2: no more.
   int index_offset = -1;
   int total = -1;
@@ -255,6 +256,61 @@ inline std::string letter_of(const std::string& title) {
     }
   }
   return title.substr(start, end - start);
+}
+
+// Where letters sort: "#", then A to Z, then the rest (other scripts), as MA
+// sorts its sort names.
+inline bool letter_before(const std::string& a, const std::string& b) {
+  auto rank = [](const std::string& letter) {
+    if (letter == "#") return 0;
+    if (letter.size() == 1 && letter[0] >= 'A' && letter[0] <= 'Z')
+      return 1 + letter[0] - 'A';
+    return 27;
+  };
+  const int ra = rank(a), rb = rank(b);
+  return ra != rb ? ra < rb : (ra == 27 && a < b);
+}
+
+// The letter index from the letters as found, in MA's order, over its
+// first `end` items. MA sorts by each item's own sort name, which a few
+// items get from elsewhere: "DJ Shadow" among the D's though its letter is
+// S, "The Chemical Brothers" among the T's, a Greek name among the B's. Such
+// a run inside another letter's is dropped; then the letters kept are those
+// that go forward through the alphabet covering the most items. So a jump
+// lands where a letter's items are, and the letters go A, B, C.
+inline std::vector<Letter> clean_letters(const std::vector<Letter>& found,
+                                         int end) {
+  std::vector<Letter> runs;
+  for (const Letter& entry : found) {
+    if (!runs.empty() && runs.back().letter == entry.letter) continue;
+    // X, Y, X: Y interrupts X's run.
+    if (runs.size() >= 2 && runs[runs.size() - 2].letter == entry.letter) {
+      runs.pop_back();
+      continue;
+    }
+    runs.push_back(entry);
+  }
+  // The heaviest run of letters in alphabet order (weighted by items).
+  const size_t n = runs.size();
+  std::vector<int> best(n), prev(n, -1);
+  int top = -1;
+  for (size_t i = 0; i < n; i++) {
+    const int next = i + 1 < n ? runs[i + 1].start : end;
+    const int size = std::max(1, next - runs[i].start);
+    best[i] = size;
+    for (size_t j = 0; j < i; j++) {
+      if (letter_before(runs[j].letter, runs[i].letter) &&
+          best[j] + size > best[i]) {
+        best[i] = best[j] + size;
+        prev[i] = (int)j;
+      }
+    }
+    if (top < 0 || best[i] > best[top]) top = (int)i;
+  }
+  std::vector<Letter> letters;
+  for (int i = top; i >= 0; i = prev[i]) letters.push_back(runs[i]);
+  std::reverse(letters.begin(), letters.end());
+  return letters;
 }
 
 // What can be opened among library items: the rest only play.
@@ -523,6 +579,9 @@ class Browser {
     if (level == nullptr) return from;
     if (!level->letters.empty()) {
       const std::vector<Letter>& letters = level->letters;
+      // Before the first letter (items the index left out): on to it.
+      if ((int)from < letters[0].start)
+        return direction > 0 ? (size_t)letters[0].start : from;
       size_t at = 0;  // the letter `from` is under
       while (at + 1 < letters.size() && letters[at + 1].start <= (int)from)
         at++;
@@ -677,13 +736,11 @@ class Browser {
   void add_index_(Level& level, JsonVariantConst chunk) {
     const int offset = this->done_.offset;
     for (JsonArrayConst entry : chunk["l"].as<JsonArrayConst>()) {
-      const std::string letter = json_string(entry[0]);
-      // A letter that runs on from the chunk before isn't new.
-      if (!level.letters.empty() && level.letters.back().letter == letter)
-        continue;
-      level.letters.push_back({letter, offset + entry[1].as<int>()});
+      level.letters_found.push_back(
+          {json_string(entry[0]), offset + entry[1].as<int>()});
     }
     const int count = chunk["n"].as<int>();
+    level.letters = clean_letters(level.letters_found, offset + count);
     if (count < this->done_.limit) {
       level.total = offset + count;
       level.index_offset = -2;
