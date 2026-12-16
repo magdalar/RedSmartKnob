@@ -20,7 +20,7 @@ struct Config {
   int slop = 12;        // px a press may move and still be a tap
   // Speed at release (px/ms) to coast, and to coast by letter.
   float fling_min = 0.25f;
-  float letter_min = 1.6f;
+  float letter_min = 1.3f;
   // Rows of coasting each letter step takes.
   float rows_per_letter = 3.0f;
   // How fast coasting slows: its speed falls by e every tau_ms.
@@ -91,14 +91,17 @@ class Scroller {
     const float speed = this->release_speed_(now);  // px/ms, + down the list
     this->release_speed_px_ms_ = speed;
     this->mode_ = Mode::IDLE;
+    return this->fling(speed, now);
+  }
+
+  // Coasts as after a flick at `speed` px/ms (+ down the list), from the
+  // step reached. False if that is too slow to coast.
+  bool fling(float speed, uint32_t now) {
     if (std::fabs(speed) < this->config_.fling_min) return false;
+    this->pos_ = (float)this->taken_;
     this->velocity_ = speed / this->config_.row_height;  // rows/ms
-    if (std::fabs(speed) >= this->config_.letter_min) {
-      // Count letters from the row reached.
-      this->by_letter_ = true;
-      this->velocity_ /= this->config_.rows_per_letter;
-      this->pos_ = (float)this->taken_;
-    }
+    this->by_letter_ = std::fabs(speed) >= this->config_.letter_min;
+    if (this->by_letter_) this->velocity_ /= this->config_.rows_per_letter;
     this->mode_ = Mode::COASTING;
     this->last_tick_ = now;
     return true;

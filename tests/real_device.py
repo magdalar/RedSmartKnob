@@ -106,7 +106,11 @@ class RemoteScreen:
         self._send("test_touch_tap", x=x, y=y, hold_ms=hold_ms)
 
     def swipe(
-        self, start: tuple[int, int], end: tuple[int, int], duration_ms: int
+        self,
+        start: tuple[int, int],
+        end: tuple[int, int],
+        duration_ms: int,
+        hold_ms: int = 60,
     ) -> None:
         self._send(
             "test_touch_swipe",
@@ -115,6 +119,7 @@ class RemoteScreen:
             x1=end[0],
             y1=end[1],
             duration_ms=duration_ms,
+            hold_ms=hold_ms,
         )
 
 
@@ -175,12 +180,15 @@ class RealDevice(Device):
 
         Moves sent one by one over the network arrive in bursts, and LVGL drops
         a gesture when one of its reads sees no movement; so the knob times the
-        steps. `steps` is the host's and is ignored here, and so are `hold` and
-        `flick`: the knob always holds still 60 ms before lifting.
+        steps. `steps` is the host's and is ignored here. The finger holds
+        still at least 60 ms before lifting, so LVGL reads where it ended,
+        unless it is a `flick`.
         """
-        del steps, hold, flick
+        del steps
+        hold_ms = 0 if flick else max(60, round(hold * 1000))
         await self._on_knob(
-            lambda: self.x.swipe(start, end, round(duration * 1000)), "swipe"
+            lambda: self.x.swipe(start, end, round(duration * 1000), hold_ms),
+            "swipe",
         )
 
     async def _on_knob(self, send: Callable[[], None], what: str) -> None:

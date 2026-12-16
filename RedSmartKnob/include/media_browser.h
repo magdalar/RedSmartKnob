@@ -1,8 +1,8 @@
 #pragma once
 
 // The media browser's data (media_browser.yaml, issue #41): a stack of the
-// levels opened so far, each with the items loaded so far, and the calls to
-// Home Assistant that fill them, one page at a time.
+// levels opened so far, each with a window of its items loaded so far, and
+// the calls to Home Assistant that fill them, one page at a time.
 //
 // Where the items come from:
 // - Music Assistant's root, and what an artist, album or playlist holds:
@@ -10,7 +10,10 @@
 //   renders (a whole level can be over the 64 KB a response may have).
 // - The library's folders (artists, albums, tracks, ...):
 //   music_assistant.get_library, which pages with limit and offset.
-//   browse_media lists only their first 500 items.
+//   browse_media lists only their first 500 items. A library folder also gets
+//   a letter index (where each first letter starts, issue #66), so a fast
+//   flick can jump to a letter that isn't loaded: the window then starts
+//   over there, and grows from it both ways.
 //
 // One call is in flight at a time. Each has a sequence number that its
 // response handler gets back (the script's parameter), so a reply that comes
@@ -36,6 +39,15 @@ static const char* const TAG = "media_browser";
 
 // Items per call: a page is about 8 KB as JSON.
 static constexpr int PAGE_SIZE = 30;
+// Items per letter index call. HA gets them all from MA (a few hundred KB
+// for tracks) and sends the knob only where each letter starts.
+static constexpr int INDEX_CHUNK = 1000;
+// Rows shown above the selected one: after a jump, the page before is
+// loaded too, to fill them.
+static constexpr int ROWS_ABOVE = 2;
+// The UI loads the next page when the selection gets this close to an edge
+// of the window (half a page, so a flick seldom reaches it).
+static constexpr int PREFETCH = 15;
 
 enum class Source : uint8_t { BROWSE, LIBRARY };
 
@@ -50,6 +62,12 @@ struct Item {
   bool can_expand = false;
 };
 
+// Where a letter's items start in a library folder.
+struct Letter {
+  std::string letter;
+  int start = 0;
+};
+
 struct Level {
   uint32_t serial = 0;  // tells levels apart, also after one is left
   Source source = Source::BROWSE;
@@ -58,19 +76,33 @@ struct Level {
   std::string title;
   // The artist of what it lists, if one: the artist opened, or the album's.
   std::string artist;
+  // The loaded window: items[i] is the level's item base + i.
   std::vector<Item> items;
-  bool complete = false;  // every item is loaded
+  int base = 0;
+  bool complete = false;  // the window reaches the last item
   size_t selected = 0;    // the UI's selected item, kept when going back
+  // The letter index (library folders): letters in order, built a chunk at
+  // a time; total is the item count once it is all in, else -1.
+  std::vector<Letter> letters;
+  // The next chunk to ask for; -1: none asked for yet, -2: no more.
+  int index_offset = -1;
+  int total = -1;
+
+  int end() const { return this->base + (int)this->items.size(); }
 };
 
-// A page to load: which level, from where.
+// A call to make: which level, what for, from where.
 struct Request {
+  enum Kind : uint8_t { PAGE, INDEX };
   uint32_t seq = 0;
   uint32_t level = 0;  // Level::serial
+  Kind kind = PAGE;
   Source source = Source::BROWSE;
   std::string id;
   std::string type;
   int offset = 0;
+  int limit = PAGE_SIZE;
+  bool before = false;  // a page that goes before the window
 };
 
 // The library folders at MA's root, by content id, and the media type
@@ -131,17 +163,65 @@ inline std::string library_template() {
          "{{ {'items': ns.items} | to_json }}";
 }
 
-// The letter a title sorts under, near enough to Music Assistant's sort
-// names: a leading article dropped ("The Beatles" under B), letters upper
-// case, digits and signs under "#". Other scripts give their first
-// character, whole (UTF-8).
+// Sort names as Music Assistant makes them (create_sort_name): lower case,
+// accents dropped, leading punctuation dropped, then one leading article.
+static const char* const SORT_PUNCTUATION = ",.:!?([{<>)]}/`'\"";
+static const char* const SORT_ARTICLES[] = {"the ", "de ",  "les ", "dj ",
+                                            "las ", "los ", "le ",  "la ",
+                                            "el ",  "a ",   "an "};
+
+// A letter index chunk: where each letter starts among this chunk's items,
+// as [[letter, index], ...], and how many items it had: {l: [...], n: count}.
+// The letters are letter_of's, worked out in HA's templates.
+inline std::string library_index_template() {
+  std::string articles;
+  for (const char* article : SORT_ARTICLES)
+    articles += std::string(articles.empty() ? "" : ", ") + "'" + article + "'";
+  // As a Jinja string literal in double quotes.
+  std::string punctuation;
+  for (const char* c = SORT_PUNCTUATION; *c != 0; c++) {
+    if (*c == '"' || *c == '\\') punctuation += '\\';
+    punctuation += *c;
+  }
+  // Accented letters (Latin-1) folded to their base letter.
+  return "{%- set fold = {'A': 'ÀÁÂÃÄÅÆ', 'C': 'Ç', 'E': 'ÈÉÊË', 'I': 'ÌÍÎÏ', "
+         "'N': 'Ñ', 'O': 'ÒÓÔÕÖØ', 'U': 'ÙÚÛÜ', 'Y': 'Ý'} -%}"
+         "{%- set ns = namespace(last='', out=[]) -%}"
+         "{%- for i in response['items'] -%}"
+         "{%- set n = (i.get('name') or '') | lower | trim -%}"
+         "{%- set ns.n = n -%}"
+         "{%- for _ in range(ns.n | length) if ns.n[:1] and ns.n[:1] in \"" +
+         punctuation +
+         "\" -%}{%- set ns.n = ns.n[1:] -%}{%- endfor -%}"
+         "{%- set ns.done = false -%}"
+         "{%- for a in [" +
+         articles +
+         "] if not ns.done and ns.n.startswith(a) -%}"
+         "{%- set ns.n = ns.n[a | length:] -%}{%- set ns.done = true -%}"
+         "{%- endfor -%}"
+         "{%- set ns.c = ns.n.strip()[:1] | upper -%}"
+         "{%- for base, accented in fold.items() if ns.c and ns.c in accented "
+         "-%}"
+         "{%- set ns.c = base -%}{%- endfor -%}"
+         "{%- if not (ns.c and ns.c.isalpha()) -%}{%- set ns.c = '#' -%}"
+         "{%- endif -%}"
+         "{%- if ns.c != ns.last -%}"
+         "{%- set ns.out = ns.out + [[ns.c, loop.index0]] -%}"
+         "{%- set ns.last = ns.c -%}"
+         "{%- endif -%}"
+         "{%- endfor -%}"
+         "{{ {'l': ns.out, 'n': response['items'] | length} | to_json }}";
+}
+
+// The letter a title sorts under, as Music Assistant sorts it (its sort
+// names, above): "The Beatles" under B, "Émilie" under E, digits and signs
+// under "#". Letters of other scripts give themselves, whole (UTF-8).
 inline std::string letter_of(const std::string& title) {
-  static const char* const ARTICLES[] = {"the ", "a ",   "an ",  "de ",
-                                         "la ",  "le ",  "les ", "el ",
-                                         "los ", "las ", "dj "};
   size_t start = 0;
-  while (start < title.size() && title[start] == ' ') start++;
-  for (const char* article : ARTICLES) {
+  while (start < title.size() &&
+         (title[start] == ' ' || strchr(SORT_PUNCTUATION, title[start])))
+    start++;
+  for (const char* article : SORT_ARTICLES) {
     const size_t n = strlen(article);
     if (title.size() <= start + n) continue;
     bool match = true;
@@ -152,6 +232,7 @@ inline std::string letter_of(const std::string& title) {
       break;
     }
   }
+  while (start < title.size() && title[start] == ' ') start++;
   if (start >= title.size()) return "#";
   const unsigned char c = title[start];
   if (c < 0x80) {
@@ -161,6 +242,18 @@ inline std::string letter_of(const std::string& title) {
   size_t end = start + 1;
   while (end < title.size() && ((unsigned char)title[end] & 0xC0) == 0x80)
     end++;
+  // Latin-1 letters (UTF-8 C3 xx): accents dropped.
+  if (c == 0xC3 && end == start + 2) {
+    static const char FOLD[] =
+        "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsAAAAAAACEEEEIIII"
+        "DNOOOOOxOUUUUYTY";
+    const unsigned char low = (unsigned char)title[start + 1];
+    if (low >= 0x80 && low <= 0xBF) {
+      const char folded = FOLD[low - 0x80];
+      if (folded != 'x' && folded != 's' && folded != 'T' && folded != 'D')
+        return std::string(1, folded);
+    }
+  }
   return title.substr(start, end - start);
 }
 
@@ -200,6 +293,7 @@ class Browser {
     if (this->levels_.size() <= 1) return false;
     this->levels_.pop_back();
     this->error_.clear();
+    this->wanted_index_ = {};
     return true;
   }
 
@@ -212,21 +306,46 @@ class Browser {
     return true;
   }
 
-  // The call to make now, if one is wanted and none is in flight; it is then
-  // in flight until on_response, on_error or on_timeout with its seq.
-  const Request* start_next() {
-    if (this->in_flight_.seq != 0 || this->wanted_.seq == 0) return nullptr;
-    const Level* level = this->top_();
-    if (level == nullptr || level->serial != this->wanted_.level) {
-      this->wanted_ = {};  // for a level that has been left
-      return nullptr;
+  // Ask for the page the selection is coming to, within `margin` items of
+  // an edge of the window: the one before it, or the next. False if neither
+  // is needed, or a page is already on its way.
+  bool fill(int margin = PREFETCH) {
+    Level* level = this->top_();
+    if (level == nullptr || this->loading()) return false;
+    const int selected = (int)level->selected;
+    if (level->base > 0 && selected - level->base < margin) {
+      this->want_before_(*level);
+      return true;
     }
-    this->in_flight_ = this->wanted_;
-    this->wanted_ = {};
-    ESP_LOGD(TAG, "Call %u: %s '%s' from %d", (unsigned)this->in_flight_.seq,
-             this->in_flight_.source == Source::LIBRARY ? "library" : "browse",
-             this->in_flight_.id.c_str(), this->in_flight_.offset);
-    return &this->in_flight_;
+    if (!level->complete && level->end() - selected <= margin) {
+      this->want_(*level);
+      return true;
+    }
+    return false;
+  }
+
+  // The call to make now, if one is wanted and none is in flight; it is then
+  // in flight until on_response, on_error or on_timeout with its seq. Pages
+  // go before the letter index.
+  const Request* start_next() {
+    if (this->in_flight_.seq != 0) return nullptr;
+    const Level* level = this->top_();
+    for (Request* wanted : {&this->wanted_, &this->wanted_index_}) {
+      if (wanted->seq == 0) continue;
+      if (level == nullptr || level->serial != wanted->level) {
+        *wanted = {};  // for a level that has been left
+        continue;
+      }
+      this->in_flight_ = *wanted;
+      *wanted = {};
+      ESP_LOGD(TAG, "Call %u: %s '%s' from %d", (unsigned)this->in_flight_.seq,
+               this->in_flight_.kind == Request::INDEX      ? "letter index"
+               : this->in_flight_.source == Source::LIBRARY ? "library"
+                                                            : "browse",
+               this->in_flight_.id.c_str(), this->in_flight_.offset);
+      return &this->in_flight_;
+    }
+    return nullptr;
   }
 
   // The call in flight; valid while one is (seq != 0).
@@ -245,11 +364,19 @@ class Browser {
     if (page.is<const char*>()) {
       DeserializationError err = deserializeJson(doc, page.as<const char*>());
       if (err) {
-        this->fail_(*level, std::string("Bad reply: ") + err.c_str());
+        if (this->done_.kind == Request::INDEX)
+          ESP_LOGW(TAG, "Letter index: bad reply: %s", err.c_str());
+        else
+          this->fail_(*level, std::string("Bad reply: ") + err.c_str());
         return true;
       }
       page = doc.as<JsonVariantConst>();
     }
+    if (this->done_.kind == Request::INDEX) {
+      this->add_index_(*level, page);
+      return true;
+    }
+    std::vector<Item> loaded;
     JsonArrayConst items = page["items"].as<JsonArrayConst>();
     for (JsonObjectConst entry : items) {
       Item item;
@@ -280,20 +407,38 @@ class Browser {
           find_folder(item.id) == nullptr) {
         continue;
       }
-      level->items.push_back(std::move(item));
+      loaded.push_back(std::move(item));
     }
-    if (level->source == Source::BROWSE) {
-      if (level->title.empty()) level->title = json_string(page["title"]);
-      // The root is one page: it is filtered, so its count isn't the total.
-      level->complete =
-          level->id.empty() ||
-          this->done_.offset + (int)items.size() >= page["total"].as<int>();
+    if (this->done_.before) {
+      level->items.insert(level->items.begin(),
+                          std::make_move_iterator(loaded.begin()),
+                          std::make_move_iterator(loaded.end()));
+      level->base = this->done_.offset;
     } else {
-      level->complete = (int)items.size() < PAGE_SIZE;
+      for (Item& item : loaded) level->items.push_back(std::move(item));
+      if (level->source == Source::BROWSE) {
+        if (level->title.empty()) level->title = json_string(page["title"]);
+        // The root is one page: it is filtered, so its count isn't the total.
+        level->complete =
+            level->id.empty() ||
+            this->done_.offset + (int)items.size() >= page["total"].as<int>();
+      } else {
+        level->complete = (int)items.size() < this->done_.limit ||
+                          (level->total >= 0 && level->end() >= level->total);
+      }
     }
-    ESP_LOGD(TAG, "Call %u: %d items, %d in '%s'%s", (unsigned)seq,
-             (int)items.size(), (int)level->items.size(), level->title.c_str(),
+    ESP_LOGD(TAG, "Call %u: %d items, %d-%d in '%s'%s", (unsigned)seq,
+             (int)items.size(), level->base, level->end(), level->title.c_str(),
              level->complete ? ", all" : "");
+    if (level->source == Source::LIBRARY && level->index_offset == -1 &&
+        !level->complete && level->base == 0) {
+      // More than a page: worth a letter index.
+      level->index_offset = 0;
+      this->want_index_(*level);
+    }
+    // After a jump, fill the rows above the selection.
+    if (level->base > 0 && (int)level->selected - level->base < ROWS_ABOVE)
+      this->want_before_(*level);
     return true;
   }
 
@@ -301,7 +446,14 @@ class Browser {
   bool on_error(uint32_t seq, const std::string& error) {
     if (!this->finish_(seq)) return false;
     Level* level = this->level_for_reply_();
-    if (level != nullptr) this->fail_(*level, error);
+    if (level == nullptr) return true;
+    if (this->done_.kind == Request::INDEX) {
+      // Letter jumps keep to the loaded items.
+      ESP_LOGW(TAG, "Letter index failed: %s", error.c_str());
+      level->index_offset = -2;
+    } else {
+      this->fail_(*level, error);
+    }
     return true;
   }
 
@@ -318,21 +470,42 @@ class Browser {
   }
   size_t depth() const { return this->levels_.size(); }
 
+  // The current level's item at `index`, if it is loaded.
   const Item* item(size_t index) const {
     const Level* level = this->top();
-    return level != nullptr && index < level->items.size()
-               ? &level->items[index]
-               : nullptr;
+    if (level == nullptr || (int)index < level->base ||
+        (int)index >= level->end())
+      return nullptr;
+    return &level->items[index - level->base];
   }
 
-  // Select the current level's item at `index`, kept within its items.
-  // Returns the selected index.
+  // Select the current level's item at `index`, kept within the loaded
+  // items. Returns the selected index.
   size_t select(int index) {
     Level* level = this->top_();
     if (level == nullptr) return 0;
-    const int last = (int)level->items.size() - 1;
-    level->selected = (size_t)std::max(0, std::min(index, last));
+    if (level->items.empty()) return level->selected;
+    level->selected =
+        (size_t)std::max(level->base, std::min(index, level->end() - 1));
     return level->selected;
+  }
+
+  // Select the item at `index`, loaded or not: one that isn't starts the
+  // window over there. True if it did (a page is then wanted).
+  bool go_to(size_t index) {
+    Level* level = this->top_();
+    if (level == nullptr) return false;
+    if (this->item(index) != nullptr) {
+      level->selected = index;
+      return false;
+    }
+    if (level->total >= 0 && (int)index >= level->total) return false;
+    level->items.clear();
+    level->base = (int)index;
+    level->complete = false;
+    level->selected = index;
+    this->want_(*level);
+    return true;
   }
 
   size_t selected() const {
@@ -340,35 +513,71 @@ class Browser {
     return level == nullptr ? 0 : level->selected;
   }
 
-  // Where a letter step from `from` lands among the loaded items: forward,
-  // the first item of the next letter; back, the first of this letter, or of
-  // the one before if `from` is already there. `from` itself when there is
-  // no such item (yet).
+  // Where a letter step from `from` lands: forward, the first item of the
+  // next letter; back, the first of this letter, or of the one before if
+  // `from` is already there. `from` itself when there is no such item. With
+  // a letter index this may be an item that isn't loaded (go_to it); without
+  // one, only loaded items count.
   size_t letter_step(size_t from, int direction) const {
     const Level* level = this->top();
-    if (level == nullptr || from >= level->items.size()) return from;
-    const std::vector<Item>& items = level->items;
+    if (level == nullptr) return from;
+    if (!level->letters.empty()) {
+      const std::vector<Letter>& letters = level->letters;
+      size_t at = 0;  // the letter `from` is under
+      while (at + 1 < letters.size() && letters[at + 1].start <= (int)from)
+        at++;
+      if (direction > 0)
+        return at + 1 < letters.size() ? (size_t)letters[at + 1].start : from;
+      if ((int)from > letters[at].start) return letters[at].start;
+      return at > 0 ? (size_t)letters[at - 1].start : from;
+    }
+    const Item* here = this->item(from);
+    if (here == nullptr) return from;
     size_t i = from;
     if (direction > 0) {
-      while (i < items.size() && items[i].letter == items[from].letter) i++;
-      return i < items.size() ? i : from;
+      while (this->item(i) != nullptr && this->item(i)->letter == here->letter)
+        i++;
+      return this->item(i) != nullptr ? i : from;
     }
     // The start of this letter's run...
-    while (i > 0 && items[i - 1].letter == items[from].letter) i--;
+    while (i > 0 && this->item(i - 1) != nullptr &&
+           this->item(i - 1)->letter == here->letter)
+      i--;
     if (i < from) return i;
     // ...or of the one before.
-    if (i == 0) return from;
+    if (i == 0 || this->item(i - 1) == nullptr) return from;
     i--;
-    while (i > 0 && items[i - 1].letter == items[i].letter) i--;
+    while (i > 0 && this->item(i - 1) != nullptr &&
+           this->item(i - 1)->letter == this->item(i)->letter)
+      i--;
     return i;
   }
 
-  // A page of the current level is wanted or on its way.
+  // The letter the item at `index` sorts under: the letter index's, else
+  // the loaded item's; empty if neither knows.
+  std::string letter_at(size_t index) const {
+    const Level* level = this->top();
+    if (level == nullptr) return "";
+    if (!level->letters.empty()) {
+      std::string letter;
+      for (const Letter& entry : level->letters) {
+        if (entry.start > (int)index) break;
+        letter = entry.letter;
+      }
+      return letter;
+    }
+    const Item* item = this->item(index);
+    return item != nullptr ? item->letter : "";
+  }
+
+  // A page of the current level is wanted or on its way (not the letter
+  // index, which loads unseen).
   bool loading() const {
     const Level* level = this->top();
     if (level == nullptr) return false;
     return (this->wanted_.seq != 0 && this->wanted_.level == level->serial) ||
            (this->in_flight_.seq != 0 &&
+            this->in_flight_.kind == Request::PAGE &&
             this->in_flight_.level == level->serial);
   }
 
@@ -376,8 +585,9 @@ class Browser {
   const std::string& error() const { return this->error_; }
 
   // For the tests (dev_tools.yaml): the levels' titles, and the current level
-  // with up to 8 of its items from `start` (an API response is cut at about 5
-  // KB).
+  // with up to 8 of its loaded items from `start` (counted in the window; an
+  // API response is cut at about 5 KB). `selected` and `base` count from the
+  // level's first item.
   void to_json(JsonObject root, size_t start) const {
     JsonArray path = root["path"].to<JsonArray>();
     for (const Level& level : this->levels_) path.add(level.title);
@@ -388,7 +598,15 @@ class Browser {
     root["source"] = level->source == Source::LIBRARY ? "library" : "browse";
     root["complete"] = level->complete;
     root["count"] = level->items.size();
+    root["base"] = level->base;
     root["selected"] = level->selected;
+    root["total"] = level->total;
+    JsonArray letters = root["letters"].to<JsonArray>();
+    for (const Letter& entry : level->letters) {
+      JsonArray pair = letters.add<JsonArray>();
+      pair.add(entry.letter);
+      pair.add(entry.start);
+    }
     JsonArray items = root["items"].to<JsonArray>();
     for (size_t i = start; i < level->items.size() && i < start + 8; i++) {
       const Item& item = level->items[i];
@@ -418,18 +636,65 @@ class Browser {
     level.title = title;
     this->levels_.push_back(std::move(level));
     this->error_.clear();
+    this->wanted_index_ = {};
     this->want_(this->levels_.back());
   }
 
+  Request request_(const Level& level) {
+    Request request;
+    request.seq = ++this->next_seq_;
+    request.level = level.serial;
+    request.source = level.source;
+    request.id = level.id;
+    request.type = level.type;
+    return request;
+  }
+
+  // The page after the window.
   void want_(const Level& level) {
-    this->wanted_ = {};
-    this->wanted_.seq = ++this->next_seq_;
-    this->wanted_.level = level.serial;
-    this->wanted_.source = level.source;
-    this->wanted_.id = level.id;
-    this->wanted_.type = level.type;
-    this->wanted_.offset = (int)level.items.size();
+    this->wanted_ = this->request_(level);
+    this->wanted_.offset = level.end();
     this->error_.clear();
+  }
+
+  // The page before the window.
+  void want_before_(const Level& level) {
+    this->wanted_ = this->request_(level);
+    this->wanted_.offset = std::max(0, level.base - PAGE_SIZE);
+    this->wanted_.limit = level.base - this->wanted_.offset;
+    this->wanted_.before = true;
+    this->error_.clear();
+  }
+
+  void want_index_(const Level& level) {
+    this->wanted_index_ = this->request_(level);
+    this->wanted_index_.kind = Request::INDEX;
+    this->wanted_index_.offset = level.index_offset;
+    this->wanted_index_.limit = INDEX_CHUNK;
+  }
+
+  // A letter index chunk came: {l: [[letter, index], ...], n: items}.
+  void add_index_(Level& level, JsonVariantConst chunk) {
+    const int offset = this->done_.offset;
+    for (JsonArrayConst entry : chunk["l"].as<JsonArrayConst>()) {
+      const std::string letter = json_string(entry[0]);
+      // A letter that runs on from the chunk before isn't new.
+      if (!level.letters.empty() && level.letters.back().letter == letter)
+        continue;
+      level.letters.push_back({letter, offset + entry[1].as<int>()});
+    }
+    const int count = chunk["n"].as<int>();
+    if (count < this->done_.limit) {
+      level.total = offset + count;
+      level.index_offset = -2;
+      if (level.end() >= level.total) level.complete = true;
+    } else {
+      level.index_offset = offset + count;
+      this->want_index_(level);
+    }
+    ESP_LOGD(TAG, "Letter index: %d letters, %s %d items",
+             (int)level.letters.size(), level.total >= 0 ? "all" : "so far",
+             level.total >= 0 ? level.total : level.index_offset);
   }
 
   // Ends the call `seq`, if it is the one in flight.
@@ -443,11 +708,17 @@ class Browser {
     return true;
   }
 
-  // The level the call just finished was for, or null if it has been left.
+  // The level the call just finished was for, or null if it has been left
+  // (or, for a page, its window has moved).
   Level* level_for_reply_() {
     Level* level = this->top_();
-    if (level == nullptr || level->serial != this->done_.level ||
-        (int)level->items.size() != this->done_.offset) {
+    bool fits = level != nullptr && level->serial == this->done_.level;
+    if (fits && this->done_.kind == Request::PAGE) {
+      fits = this->done_.before
+                 ? this->done_.offset + this->done_.limit == level->base
+                 : this->done_.offset == level->end();
+    }
+    if (!fits) {
       ESP_LOGD(TAG, "Call %u: level left, reply dropped",
                (unsigned)this->done_.seq);
       return nullptr;
@@ -463,6 +734,7 @@ class Browser {
 
   std::vector<Level> levels_;
   Request wanted_;
+  Request wanted_index_;
   Request in_flight_;
   Request done_;  // the call whose reply is being handled
   uint32_t next_seq_ = 0;

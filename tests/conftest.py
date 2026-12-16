@@ -669,8 +669,12 @@ class Device:
 
         LVGL drops a gesture if a read sees no movement. A hold before lifting
         ends a drag without a flick. Lifting otherwise waits for the firmware
-        to read the last move, which holds the finger still a moment too; a
-        `flick` lifts it at once, still moving.
+        to read the last move, which holds the finger still a moment too.
+
+        A `flick` lifts it at once, still moving. Under load the loop reads
+        the finger seldom, and the speed it reads is rough; tests that need a
+        flick of a given speed have the firmware start one (the media
+        browser's "flick").
         """
         await self.press(*start)
         await self.caught_up()
