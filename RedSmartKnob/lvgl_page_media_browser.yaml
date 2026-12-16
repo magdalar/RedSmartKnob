@@ -4,18 +4,20 @@
 # Only the arc menu opens it: page steps pass over it (include/page_order.h),
 # since here the knob and swipes move through the list. Five rows at a time,
 # the selected one in the middle: the knob moves the selection (right goes
-# down), swipes up and down move a screenful, a tap opens a row or plays it if
-# it doesn't open, and a long press plays it. Back (top left, or a swipe to
-# the right) goes up a level; X (top right) leaves the page. Playing
-# something switches to Now Playing.
+# down), a finger dragging up or down moves it a row per row dragged, a flick
+# coasts on and slows to a stop (a fast one by first letter, showing the
+# letter), a tap opens a row or plays it if it doesn't open, and a long press
+# plays it. Back (top left, or a swipe to the right) goes up a level; X (top
+# right) leaves the page. Playing something switches to Now Playing.
 #
 # The rows are fixed slots (media_browser_row_N); media_browser_render fills
 # them from redsmartknob::media_browser::browser().
 
 substitutions:
   media_browser_rows: "5"
-  # Load the next page when the selection gets this close to the end.
-  media_browser_prefetch: "8"
+  # Load the next page when the selection gets this close to the end (half
+  # a page, so a flick seldom reaches it).
+  media_browser_prefetch: "15"
   # Where a row's title and artist start (after its icon).
   media_browser_text_x: "26"
 
@@ -30,6 +32,8 @@ substitutions:
   bg_opa: TRANSP
   border_width: 0
   scrollable: false
+  # Presses on a row reach the page too, which drags the list.
+  event_bubble: true
 
 .media_browser_icon: &media_browser_icon
   align: LEFT_MID
@@ -84,6 +88,7 @@ lvgl:
       skip: true
       styles: rsk_page_bg
       on_load:
+        - lambda: redsmartknob::media_browser::scroller().stop();
         - if:
             condition:
               lambda: 'return redsmartknob::media_browser::browser().depth() == 0;'
@@ -95,16 +100,38 @@ lvgl:
         - script.execute: media_browser_go_back
       on_swipe_left:
         - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
-      on_swipe_up:
-        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
-        - script.execute:
-            id: media_browser_scroll
-            delta: ${media_browser_rows}
-      on_swipe_down:
-        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
-        - script.execute:
-            id: media_browser_scroll
-            delta: -${media_browser_rows}
+      # Up and down drags move the list (redsmartknob::list_scroll); a row's
+      # presses come here too (event_bubble).
+      on_press:
+        - lambda: |-
+            lv_point_t p;
+            lv_indev_get_point(lv_indev_get_act(), &p);
+            redsmartknob::media_browser::scroller().press(p.x, p.y, millis());
+      on_pressing:
+        - lambda: |-
+            lv_point_t p;
+            lv_indev_get_point(lv_indev_get_act(), &p);
+            auto& scroller = redsmartknob::media_browser::scroller();
+            scroller.move(p.x, p.y, millis());
+            if (scroller.mode() == redsmartknob::list_scroll::Mode::DRAGGING)
+              id(media_browser_step)->execute();
+      on_release:
+        - lambda: |-
+            auto& scroller = redsmartknob::media_browser::scroller();
+            const bool dragging =
+                scroller.mode() == redsmartknob::list_scroll::Mode::DRAGGING;
+            if (dragging) id(media_browser_step)->execute();
+            const bool coasting = scroller.release(millis());
+            if (dragging)
+              ESP_LOGD(
+                  "media_browser", "Drag ends at %.2f px/ms%s", scroller.release_speed(),
+                  coasting
+                      ? (scroller.by_letter() ? ", coasting by letter" : ", coasting")
+                      : "");
+            if (coasting)
+              id(media_browser_coast)->execute();
+            else
+              id(reset_idle_timer)->execute();
       widgets:
         - button:
             <<: *media_browser_button
@@ -154,6 +181,8 @@ lvgl:
             pad_all: 0
             scrollable: false
             clickable: false
+            # Passes the rows' presses on to the page.
+            event_bubble: true
             widgets:
               - obj:
                   <<: *media_browser_row
@@ -287,6 +316,24 @@ lvgl:
                         <<: *media_browser_subtitle
                         id: media_browser_sub_4
                         styles: rsk_font_color2
+        # The letter a fast flick is on (media_browser_step), right of the
+        # selected row's title.
+        - label:
+            id: media_browser_letter
+            styles: [rsk_bg_accent_dark, rsk_font_color_on_accent]
+            align: CENTER
+            x: 110
+            y: 15
+            width: 88
+            height: 88
+            radius: 44
+            bg_opa: 90%
+            text_font: theme_font_letter
+            text_align: CENTER
+            pad_top: 9
+            hidden: true
+            clickable: false
+            text: ""
         # Loading, an error, or an empty level.
         - label:
             id: media_browser_status
@@ -418,14 +465,15 @@ script:
             - script.execute: media_browser_fade_in
       - script.execute: reset_idle_timer
 
-  # Move the selection by `delta` rows (the knob, a swipe), and load the next
-  # page before the end comes into view.
+  # Move the selection by `delta` rows (the knob), and load the next page
+  # before the end comes into view.
   - id: media_browser_scroll
     parameters:
       delta: int
     then:
       - lambda: |-
           auto& browser = redsmartknob::media_browser::browser();
+          redsmartknob::media_browser::scroller().stop();
           browser.select((int)browser.selected() + delta);
           const redsmartknob::media_browser::Level* level = browser.top();
           if (level != nullptr &&
@@ -434,40 +482,110 @@ script:
       - script.execute: reset_idle_timer
       - script.execute: media_browser_render
 
-  # A tap on a row: open the item, or play it if it doesn't open.
+  # Take the steps a drag or flick has made (redsmartknob::list_scroll): a
+  # row each, or a letter each in a fast flick. Coasting stops at either end
+  # of what is loaded; the next page loads before that, if there is one.
+  - id: media_browser_step
+    then:
+      - lambda: |-
+          auto& browser = redsmartknob::media_browser::browser();
+          auto& scroller = redsmartknob::media_browser::scroller();
+          const int steps = scroller.take_steps();
+          if (steps == 0) return;
+          const size_t from = browser.selected();
+          size_t to = from;
+          bool blocked = false;
+          if (scroller.by_letter()) {
+            for (int i = 0; i < std::abs(steps); i++) {
+              const size_t next = browser.letter_step(to, steps > 0 ? 1 : -1);
+              blocked = next == to;
+              if (blocked) break;
+              to = next;
+            }
+          } else {
+            const int want = (int)from + steps;
+            to = browser.select(want);
+            blocked = (int)to != want;
+          }
+          browser.select((int)to);
+          if (blocked) scroller.stop();
+          if (scroller.by_letter()) {
+            const auto* item = browser.item(to);
+            if (item != nullptr) {
+              lv_label_set_text(id(media_browser_letter), item->letter.c_str());
+              lv_obj_clear_flag(id(media_browser_letter), LV_OBJ_FLAG_HIDDEN);
+              id(media_browser_letter_hide)->execute();
+            }
+          }
+          const redsmartknob::media_browser::Level* level = browser.top();
+          if (level != nullptr &&
+              browser.selected() + ${media_browser_prefetch} >= level->items.size())
+            id(media_browser_more)->execute();
+          if (to != from) id(media_browser_render)->execute();
+
+  # A flick: the list coasts on until it stops, or a press catches it.
+  - id: media_browser_coast
+    mode: restart
+    then:
+      - while:
+          condition:
+            lambda: 'return redsmartknob::media_browser::scroller().tick(millis());'
+          then:
+            - script.execute: media_browser_step
+            - delay: 16ms
+      - script.execute: media_browser_step
+      - script.execute: reset_idle_timer
+
+  # The flick's letter goes a moment after its last jump.
+  - id: media_browser_letter_hide
+    mode: restart
+    then:
+      - delay: 600ms
+      - lvgl.widget.hide: media_browser_letter
+
+  # A tap on a row: open the item, or play it if it doesn't open. Not the
+  # end of a drag.
   - id: media_browser_tap
     parameters:
       row: int
     then:
-      - lambda: |-
-          auto& browser = redsmartknob::media_browser::browser();
-          const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
-          const redsmartknob::media_browser::Item* item =
-              index >= 0 ? browser.item(index) : nullptr;
-          if (item == nullptr) return;
-          browser.select(index);
-          if (item->can_expand) {
-            id(media_browser_open)->execute(index);
-            id(media_browser_fade_in)->execute();
-          } else if (item->can_play) {
-            id(media_browser_play_and_show)->execute(index);
-          }
-      - script.execute: haptic_pulse
-      - script.execute: reset_idle_timer
-      - script.execute: media_browser_render
+      - if:
+          condition:
+            lambda: 'return !redsmartknob::media_browser::scroller().moved();'
+          then:
+            - lambda: |-
+                auto& browser = redsmartknob::media_browser::browser();
+                const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
+                const redsmartknob::media_browser::Item* item =
+                    index >= 0 ? browser.item(index) : nullptr;
+                if (item == nullptr) return;
+                browser.select(index);
+                if (item->can_expand) {
+                  id(media_browser_open)->execute(index);
+                  id(media_browser_fade_in)->execute();
+                } else if (item->can_play) {
+                  id(media_browser_play_and_show)->execute(index);
+                }
+            - script.execute: haptic_pulse
+            - script.execute: reset_idle_timer
+            - script.execute: media_browser_render
 
   # A long press on a row: play the item, even one that opens (an album).
   - id: media_browser_long_press
     parameters:
       row: int
     then:
-      - lambda: |-
-          auto& browser = redsmartknob::media_browser::browser();
-          const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
-          if (index < 0 || browser.item(index) == nullptr) return;
-          browser.select(index);
-          id(media_browser_play_and_show)->execute(index);
-      - script.execute: haptic_pulse
+      - if:
+          condition:
+            lambda: 'return !redsmartknob::media_browser::scroller().moved();'
+          then:
+            - lambda: |-
+                auto& browser = redsmartknob::media_browser::browser();
+                const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
+                if (index < 0 || browser.item(index) == nullptr) return;
+                browser.select(index);
+                id(media_browser_play_and_show)->execute(index);
+            - script.execute: haptic_pulse
 
   # Play the item at `index`, and go to Now Playing.
   - id: media_browser_play_and_show

@@ -662,10 +662,15 @@ class Device:
         end: tuple[int, int],
         duration: float = 0.3,
         steps: int = 60,
+        hold: float = 0,
+        flick: bool = False,
     ) -> None:
-        """Drag with continuous motion.
+        """Drag with continuous motion, then hold still `hold` seconds.
 
-        LVGL drops a gesture if a read sees no movement.
+        LVGL drops a gesture if a read sees no movement. A hold before lifting
+        ends a drag without a flick. Lifting otherwise waits for the firmware
+        to read the last move, which holds the finger still a moment too; a
+        `flick` lifts it at once, still moving.
         """
         await self.press(*start)
         await self.caught_up()
@@ -675,7 +680,18 @@ class Device:
                 start[0] + (end[0] - start[0]) * i // steps,
                 start[1] + (end[1] - start[1]) * i // steps,
             )
-        await self.release()
+        if hold:
+            await asyncio.sleep(hold)
+        if flick:
+            seen = self._log_count("Touch released")
+            self.x.release()
+            await wait_for(
+                lambda: self._log_count("Touch released") > seen,
+                10,
+                "the firmware to see the release",
+            )
+        else:
+            await self.release()
 
     async def swipes(
         self,
