@@ -114,9 +114,9 @@ class Scroller {
     const float decay = std::exp(-dt / this->config_.tau_ms);
     this->pos_ += this->velocity_ * this->config_.tau_ms * (1 - decay);
     this->velocity_ *= decay;
-    const float stop = this->by_letter_
-                           ? this->config_.stop_speed / this->config_.rows_per_letter
-                           : this->config_.stop_speed;
+    const float stop = this->by_letter_ ? this->config_.stop_speed /
+                                              this->config_.rows_per_letter
+                                        : this->config_.stop_speed;
     if (std::fabs(this->velocity_) < stop) {
       this->mode_ = Mode::IDLE;
       return false;
@@ -192,9 +192,9 @@ class Scroller {
   bool by_letter_ = false;
   int press_x_ = 0;
   int press_y_ = 0;
-  float origin_ = 0;  // pos_ when the drag started
-  float pos_ = 0;     // in steps; only the difference to taken_ matters
-  int taken_ = 0;     // steps handed out so far
+  float origin_ = 0;    // pos_ when the drag started
+  float pos_ = 0;       // in steps; only the difference to taken_ matters
+  int taken_ = 0;       // steps handed out so far
   float velocity_ = 0;  // steps/ms, while coasting
   float release_speed_px_ms_ = 0;
   uint32_t last_tick_ = 0;

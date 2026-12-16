@@ -17,17 +17,17 @@ void expect_lines(const NowPlayingText& got, const char* artist,
 }
 
 TEST(NowPlayingText, ShowsAKnownTrack) {
-  expect_lines(now_playing_text("Miles Davis", "So What", "Kind of Blue", true,
-                                true),
-               "Miles Davis", "So What", "Kind of Blue");
+  expect_lines(
+      now_playing_text("Miles Davis", "So What", "Kind of Blue", true, true),
+      "Miles Davis", "So What", "Kind of Blue");
 }
 
 TEST(NowPlayingText, ShowsAKnownTrackWhileDisconnected) {
   // Sendspin names the track before Home Assistant connects.
   expect_lines(now_playing_text("Miles Davis", "So What", "", true, false),
                "Miles Davis", "So What", "");
-  expect_lines(now_playing_text("", "So What", "", false, false), "",
-               "So What", "");
+  expect_lines(now_playing_text("", "So What", "", false, false), "", "So What",
+               "");
 }
 
 TEST(NowPlayingText, WaitsForWifi) {
@@ -37,8 +37,9 @@ TEST(NowPlayingText, WaitsForWifi) {
 
 TEST(NowPlayingText, WaitsForHomeAssistant) {
   // A stray artist or album without a track doesn't hide the status.
-  expect_lines(now_playing_text("Miles Davis", " ", "Kind of Blue", true, false),
-               "", "Not connected", "Waiting for Home Assistant");
+  expect_lines(
+      now_playing_text("Miles Davis", " ", "Kind of Blue", true, false), "",
+      "Not connected", "Waiting for Home Assistant");
 }
 
 TEST(NowPlayingText, NothingPlayingOnceConnected) {
