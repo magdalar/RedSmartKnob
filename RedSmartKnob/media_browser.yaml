@@ -171,7 +171,7 @@ script:
                 response_template: !lambda |-
                   return redsmartknob::media_browser::browser().in_flight().kind ==
                                  redsmartknob::media_browser::Request::INDEX
-                             ? redsmartknob::media_browser::library_index_template()
+                             ? redsmartknob::media_browser::browser().index_template()
                              : redsmartknob::media_browser::library_template();
                 on_success:
                   - lambda: |-

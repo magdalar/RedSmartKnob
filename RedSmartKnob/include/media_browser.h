@@ -173,42 +173,71 @@ static const char* const SORT_ARTICLES[] = {"the ", "de ",  "les ", "dj ",
 
 // A letter index chunk: where each letter starts among this chunk's items,
 // as [[letter, index], ...], and how many items it had: {l: [...], n: count}.
-// The letters are letter_of's, worked out in HA's templates.
-inline std::string library_index_template() {
+// `last` is the letter the chunk before ended on.
+//
+// MA sorts by sort names, which for most artists and albums drop a leading
+// article ("The Beatles" under B), but for tracks, and some artists, don't
+// ("A Day in the Life" under A). So each item has up to three candidate
+// letters, of its name as it is, without leading punctuation, and without
+// that and an article; in MA's order the letters only go forward, so the
+// item gets the first candidate not before the letter so far (or, if all are
+// before it, the last: one out of place, which clean_letters drops). Letters
+// go "#", A to Z, then the rest.
+inline std::string library_index_template(const std::string& last = "") {
   std::string articles;
   for (const char* article : SORT_ARTICLES)
     articles += std::string(articles.empty() ? "" : ", ") + "'" + article + "'";
-  // As a Jinja string literal in double quotes.
-  std::string punctuation;
-  for (const char* c = SORT_PUNCTUATION; *c != 0; c++) {
-    if (*c == '"' || *c == '\\') punctuation += '\\';
-    punctuation += *c;
-  }
-  // Accented letters (Latin-1) folded to their base letter.
-  return "{%- set fold = {'A': 'ÀÁÂÃÄÅÆ', 'C': 'Ç', 'E': 'ÈÉÊË', 'I': 'ÌÍÎÏ', "
+  // As Jinja string literals in double quotes.
+  auto quoted = [](const std::string& text) {
+    std::string out = "\"";
+    for (char c : text) {
+      if (c == '"' || c == '\\') out += '\\';
+      out += c;
+    }
+    return out + "\"";
+  };
+  return "{%- set az = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' -%}"
+         // Accented letters (Latin-1) folded to their base letter.
+         "{%- set fold = {'A': 'ÀÁÂÃÄÅÆ', 'C': 'Ç', 'E': 'ÈÉÊË', 'I': 'ÌÍÎÏ', "
          "'N': 'Ñ', 'O': 'ÒÓÔÕÖØ', 'U': 'ÙÚÛÜ', 'Y': 'Ý'} -%}"
-         "{%- set ns = namespace(last='', out=[]) -%}"
+         "{%- set ns = namespace(last=" +
+         quoted(last) +
+         ", out=[]) -%}"
+         "{%- set ns.lastr = -1 if not ns.last else (0 if ns.last == '#' else "
+         "(az.find(ns.last) + 1 if ns.last in az else 27)) -%}"
          "{%- for i in response['items'] -%}"
          "{%- set n = (i.get('name') or '') | lower | trim -%}"
-         "{%- set ns.n = n -%}"
-         "{%- for _ in range(ns.n | length) if ns.n[:1] and ns.n[:1] in \"" +
-         punctuation +
-         "\" -%}{%- set ns.n = ns.n[1:] -%}{%- endfor -%}"
-         "{%- set ns.done = false -%}"
+         "{%- set ns.p = n -%}"
+         "{%- for _ in range(n | length) if ns.p[:1] and ns.p[:1] in " +
+         quoted(SORT_PUNCTUATION) +
+         " -%}{%- set ns.p = ns.p[1:] -%}{%- endfor -%}"
+         "{%- set ns.s = ns.p -%}{%- set ns.done = false -%}"
          "{%- for a in [" +
          articles +
-         "] if not ns.done and ns.n.startswith(a) -%}"
-         "{%- set ns.n = ns.n[a | length:] -%}{%- set ns.done = true -%}"
+         "] if not ns.done and ns.s.startswith(a) -%}"
+         "{%- set ns.s = ns.s[a | length:] | trim -%}{%- set ns.done = true -%}"
          "{%- endfor -%}"
-         "{%- set ns.c = ns.n.strip()[:1] | upper -%}"
+         "{%- set ns.best = '' -%}{%- set ns.bestr = -1 -%}"
+         "{%- set ns.max = '#' -%}{%- set ns.maxr = -1 -%}"
+         "{%- for t in [n, ns.p, ns.s] -%}"
+         "{%- set ns.c = t.strip()[:1] | upper -%}"
          "{%- for base, accented in fold.items() if ns.c and ns.c in accented "
-         "-%}"
-         "{%- set ns.c = base -%}{%- endfor -%}"
+         "-%}{%- set ns.c = base -%}{%- endfor -%}"
          "{%- if not (ns.c and ns.c.isalpha()) -%}{%- set ns.c = '#' -%}"
          "{%- endif -%}"
-         "{%- if ns.c != ns.last -%}"
-         "{%- set ns.out = ns.out + [[ns.c, loop.index0]] -%}"
-         "{%- set ns.last = ns.c -%}"
+         "{%- set ns.r = 0 if ns.c == '#' else (az.find(ns.c) + 1 if ns.c in "
+         "az "
+         "else 27) -%}"
+         "{%- if ns.r >= ns.lastr and (ns.bestr < 0 or ns.r < ns.bestr) -%}"
+         "{%- set ns.best = ns.c -%}{%- set ns.bestr = ns.r -%}{%- endif -%}"
+         "{%- if ns.r > ns.maxr -%}{%- set ns.max = ns.c -%}"
+         "{%- set ns.maxr = ns.r -%}{%- endif -%}"
+         "{%- endfor -%}"
+         "{%- set c = ns.best if ns.bestr >= 0 else ns.max -%}"
+         "{%- if c != ns.last -%}"
+         "{%- set ns.out = ns.out + [[c, loop.index0]] -%}"
+         "{%- set ns.last = c -%}"
+         "{%- set ns.lastr = ns.bestr if ns.bestr >= 0 else ns.maxr -%}"
          "{%- endif -%}"
          "{%- endfor -%}"
          "{{ {'l': ns.out, 'n': response['items'] | length} | to_json }}";
@@ -406,6 +435,15 @@ class Browser {
 
   // The call in flight; valid while one is (seq != 0).
   const Request& in_flight() const { return this->in_flight_; }
+
+  // The response template for the letter index chunk in flight.
+  std::string index_template() const {
+    const Level* level = this->top();
+    return library_index_template(level == nullptr ||
+                                          level->letters_found.empty()
+                                      ? ""
+                                      : level->letters_found.back().letter);
+  }
 
   // A call's reply, as on_success gets it: {"response": what the template
   // rendered}. HA sends that as an object, or as JSON text when it holds
