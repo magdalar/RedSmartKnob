@@ -104,7 +104,7 @@ api:
     # Drive the media browser (media_browser.yaml) as its page will:
     # `command` is open_root, open, back, more, play (`index` for open and
     # play, `enqueue` for play) or flick: the list coasts as after a flick at
-    # `index` / 1000 px/ms (+ down the list), whatever speed touches read.
+    # `index` rows/s (+ down the list), whatever speed touches read.
     - action: test_media_browser
       variables:
         command: string

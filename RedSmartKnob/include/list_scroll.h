@@ -15,12 +15,17 @@
 
 namespace redsmartknob::list_scroll {
 
+// Everything here is in rows and ms but the row height: the one setting
+// that depends on the screen, so it carries over to other screen sizes.
 struct Config {
-  int row_height = 46;  // px dragged per row
-  int slop = 12;        // px a press may move and still be a tap
-  // Speed at release (px/ms) to coast, and to coast by letter.
-  float fling_min = 0.25f;
-  float letter_min = 1.3f;
+  int row_height = 46;  // px dragged per row: the list's row pitch
+  // A press may move this far and still be a tap.
+  float slop_rows = 0.25f;
+  // Speed at release (rows/ms) to coast (5.5 rows/s), and to coast by
+  // letter (28 rows/s; on silverpuck2 and redknob2, hard flicks read 25 to
+  // 50 rows/s).
+  float fling_min = 0.0055f;
+  float letter_min = 0.028f;
   // Rows of coasting each letter step takes.
   float rows_per_letter = 3.0f;
   // How fast coasting slows: its speed falls by e every tau_ms.
@@ -43,6 +48,11 @@ enum class Mode : uint8_t {
 class Scroller {
  public:
   explicit Scroller(Config config = {}) : config_(config) {}
+
+  // The list's row pitch on screen, in px.
+  void set_row_height(int px) {
+    if (px > 0) this->config_.row_height = px;
+  }
 
   // A finger comes down. One that catches a coasting list stops it, and drags
   // from there: it isn't a tap.
@@ -67,11 +77,12 @@ class Scroller {
     if (this->mode_ != Mode::PRESSED && this->mode_ != Mode::DRAGGING) return;
     const int dx = x - this->press_x_;
     const int dy = y - this->press_y_;
+    const float slop = this->config_.slop_rows * this->config_.row_height;
     if (this->mode_ == Mode::PRESSED && !this->sideways_) {
-      if (std::abs(dy) > this->config_.slop && std::abs(dy) >= std::abs(dx)) {
+      if (std::abs(dy) > slop && std::abs(dy) >= std::abs(dx)) {
         this->mode_ = Mode::DRAGGING;
         this->moved_ = true;
-      } else if (std::abs(dx) > this->config_.slop) {
+      } else if (std::abs(dx) > slop) {
         this->sideways_ = true;
         this->moved_ = true;
       }
@@ -88,18 +99,19 @@ class Scroller {
       this->mode_ = Mode::IDLE;
       return false;
     }
-    const float speed = this->release_speed_(now);  // px/ms, + down the list
-    this->release_speed_px_ms_ = speed;
+    // rows/ms, + down the list
+    const float speed = this->release_speed_(now) / this->config_.row_height;
+    this->last_speed_ = speed;
     this->mode_ = Mode::IDLE;
     return this->fling(speed, now);
   }
 
-  // Coasts as after a flick at `speed` px/ms (+ down the list), from the
+  // Coasts as after a flick at `speed` rows/ms (+ down the list), from the
   // step reached. False if that is too slow to coast.
   bool fling(float speed, uint32_t now) {
     if (std::fabs(speed) < this->config_.fling_min) return false;
     this->pos_ = (float)this->taken_;
-    this->velocity_ = speed / this->config_.row_height;  // rows/ms
+    this->velocity_ = speed;
     this->by_letter_ = std::fabs(speed) >= this->config_.letter_min;
     if (this->by_letter_) this->velocity_ /= this->config_.rows_per_letter;
     this->mode_ = Mode::COASTING;
@@ -148,9 +160,9 @@ class Scroller {
   // The press in progress (or the last) dragged, swiped or caught a coasting
   // list: a click or long press it ends in is not a tap.
   bool moved() const { return this->moved_; }
-  // The last drag's speed as the finger lifted, in px/ms (+ for finger up),
-  // for the log.
-  float release_speed() const { return this->release_speed_px_ms_; }
+  // The last drag's speed as the finger lifted, in rows/ms (+ for finger
+  // up), for the log.
+  float release_speed() const { return this->last_speed_; }
 
  protected:
   struct Sample {
@@ -195,11 +207,11 @@ class Scroller {
   bool by_letter_ = false;
   int press_x_ = 0;
   int press_y_ = 0;
-  float origin_ = 0;    // pos_ when the drag started
-  float pos_ = 0;       // in steps; only the difference to taken_ matters
-  int taken_ = 0;       // steps handed out so far
-  float velocity_ = 0;  // steps/ms, while coasting
-  float release_speed_px_ms_ = 0;
+  float origin_ = 0;      // pos_ when the drag started
+  float pos_ = 0;         // in steps; only the difference to taken_ matters
+  int taken_ = 0;         // steps handed out so far
+  float velocity_ = 0;    // steps/ms, while coasting
+  float last_speed_ = 0;  // rows/ms, at the last release
   uint32_t last_tick_ = 0;
   Sample sample_buf_[MAX_SAMPLES] = {};
   int samples_ = 0;

@@ -188,4 +188,24 @@ TEST(ListScroll, ConfigChangesRowHeight) {
   EXPECT_EQ(s.take_steps(), 3);
 }
 
+TEST(ListScroll, ScalesWithTheRowHeight) {
+  // A screen with rows twice as tall: twice the drag per row, twice the
+  // slop, and twice the speed in px for the same flick in rows.
+  Scroller s;
+  s.set_row_height(92);
+  s.press(180, 300, 0);
+  s.move(180, 285, 30);  // 15 px: within a quarter row of 92
+  EXPECT_EQ(s.mode(), Mode::PRESSED);
+  s.move(180, 300 - 92, 60);
+  EXPECT_EQ(s.take_steps(), 1);
+  Scroller small, big;
+  big.set_row_height(92);
+  uint32_t end = drag(small, 270, 270 - 138, 300);
+  ASSERT_TRUE(small.release(end));
+  end = drag(big, 300, 300 - 276, 300);
+  ASSERT_TRUE(big.release(end));
+  EXPECT_FLOAT_EQ(small.release_speed(), big.release_speed());
+  EXPECT_EQ(small.by_letter(), big.by_letter());
+}
+
 }  // namespace

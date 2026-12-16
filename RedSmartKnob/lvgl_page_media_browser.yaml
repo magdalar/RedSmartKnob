@@ -15,6 +15,9 @@
 
 substitutions:
   media_browser_rows: "5"
+  # The rows' pitch, in px (their y below): a drag moves the list a row per
+  # this much (include/list_scroll.h).
+  media_browser_row_pitch: "46"
   # Where a row's title and artist start (after its icon).
   media_browser_text_x: "26"
 
@@ -85,7 +88,10 @@ lvgl:
       skip: true
       styles: rsk_page_bg
       on_load:
-        - lambda: redsmartknob::media_browser::scroller().stop();
+        - lambda: |-
+            auto& scroller = redsmartknob::media_browser::scroller();
+            scroller.stop();
+            scroller.set_row_height(${media_browser_row_pitch});
         - if:
             condition:
               lambda: 'return redsmartknob::media_browser::browser().depth() == 0;'
@@ -120,11 +126,11 @@ lvgl:
             if (dragging) id(media_browser_step)->execute();
             const bool coasting = scroller.release(millis());
             if (dragging)
-              ESP_LOGD(
-                  "media_browser", "Drag ends at %.2f px/ms%s", scroller.release_speed(),
-                  coasting
-                      ? (scroller.by_letter() ? ", coasting by letter" : ", coasting")
-                      : "");
+              ESP_LOGD("media_browser", "Drag ends at %.1f rows/s%s",
+                       scroller.release_speed() * 1000,
+                       coasting ? (scroller.by_letter() ? ", coasting by letter"
+                                                        : ", coasting")
+                                : "");
             if (coasting)
               id(media_browser_coast)->execute();
             else

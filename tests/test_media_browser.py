@@ -394,12 +394,13 @@ async def test_flick_lifted_moving_coasts(device: Device) -> None:
     # How fast the host reads it varies with its load: check the coasting
     # itself with "flick" below.
     line = device.log()[device.log().rindex("Drag ends at") :].split("\n")[0]
-    assert "coasting" in line or float(line.split()[3]) < 0.25, line
+    speed = float(line.split("Drag ends at ")[1].split()[0])  # rows/s
+    assert "coasting" in line or abs(speed) < 5.5, line
 
 
-async def flick(device: Device, speed: float) -> int:
-    """A flick at `speed` px/ms (+ down the list); where it stops."""
-    await command(device, "flick", index=round(speed * 1000))
+async def flick(device: Device, speed: int) -> int:
+    """A flick at `speed` rows/s (+ down the list); where it stops."""
+    await command(device, "flick", index=speed)
     deadline = time.monotonic() + 5
     last = -1
     while True:
@@ -415,14 +416,14 @@ async def flick(device: Device, speed: float) -> int:
 async def test_flick_coasts_on(device: Device) -> None:
     add_library(device, albums(40))
     await open_folder_on_page(device, 1)
-    # About speed x 350 ms: 0.6 px/ms is 4-5 rows; it slows to a stop.
-    assert 3 <= await flick(device, 0.6) <= 6
+    # About speed x 350 ms: 13 rows/s is 4-5 rows; it slows to a stop.
+    assert 3 <= await flick(device, 13) <= 6
     # Faster goes further.
     start = (await state(device))["selected"]
-    assert await flick(device, 1.2) - start >= 7
+    assert await flick(device, 26) - start >= 7
     # Up the list.
     start = (await state(device))["selected"]
-    assert start - await flick(device, -0.6) >= 3
+    assert start - await flick(device, -13) >= 3
 
 
 async def test_fast_flick_jumps_by_letter(device: Device) -> None:
@@ -435,10 +436,10 @@ async def test_fast_flick_jumps_by_letter(device: Device) -> None:
     assert level["count"] == 30
     # Fast: it lands on the first artist of a letter, further on than rows
     # would go.
-    stop = await flick(device, 2.5)
+    stop = await flick(device, 54)
     assert stop % 3 == 0 and stop >= 9, stop
     # Back up, a letter at a time too.
-    assert (await flick(device, -1.5)) % 3 == 0
+    assert (await flick(device, -33)) % 3 == 0
 
 
 async def letters_loaded(device: Device) -> dict:
@@ -489,7 +490,7 @@ async def test_fast_flick_jumps_past_what_is_loaded(device: Device) -> None:
     add_library(device, artists(names))
     await open_folder_on_page(device, 0)
     await letters_loaded(device)
-    await flick(device, 2.5)
+    await flick(device, 54)
     current = await settled(device)
     # On a letter's first artist, past the first page, and loaded there.
     assert current["selected"] % 30 == 0, current["selected"]
