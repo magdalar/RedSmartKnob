@@ -1,0 +1,486 @@
+# LVGL page for browsing Music Assistant's library (media_browser.yaml,
+# issue #41). Work in progress.
+#
+# Only the arc menu opens it: page steps pass over it (include/page_order.h),
+# since here the knob and swipes move through the list. Five rows at a time,
+# the selected one in the middle: the knob moves the selection (right goes
+# down), swipes up and down move a screenful, a tap opens a row or plays it if
+# it doesn't open, and a long press plays it. Back (top left, or a swipe to
+# the right) goes up a level; X (top right) leaves the page. Playing
+# something switches to Now Playing.
+#
+# The rows are fixed slots (media_browser_row_N); media_browser_render fills
+# them from redsmartknob::media_browser::browser().
+
+substitutions:
+  media_browser_rows: "5"
+  # Load the next page when the selection gets this close to the end.
+  media_browser_prefetch: "8"
+  # Where a row's title and artist start (after its icon).
+  media_browser_text_x: "26"
+
+.media_browser_row: &media_browser_row
+  align: CENTER
+  height: 46
+  radius: 23
+  pad_left: 14
+  pad_right: 18
+  pad_top: 0
+  pad_bottom: 0
+  bg_opa: TRANSP
+  border_width: 0
+  scrollable: false
+
+.media_browser_icon: &media_browser_icon
+  align: LEFT_MID
+  text_font: font_icons_small
+  text: ""
+
+# One line each, cut at the row's edge (media_browser_render sets the widths,
+# and lets the selected row's title scroll).
+# The title sits in a box that clips it: a scrolling label draws past its
+# own edges, over the row's icon.
+.media_browser_title_box: &media_browser_title_box
+  align: LEFT_MID
+  x: ${media_browser_text_x}
+  width: 200
+  height: 24
+  bg_opa: TRANSP
+  border_width: 0
+  pad_all: 0
+  scrollable: false
+  clickable: false
+
+.media_browser_title: &media_browser_title
+  align: LEFT_MID
+  long_mode: DOT
+  text_align: LEFT
+  text: ""
+
+.media_browser_subtitle: &media_browser_subtitle
+  align: BOTTOM_LEFT
+  x: ${media_browser_text_x}
+  y: -3
+  text_font: theme_font_small
+  long_mode: DOT
+  text_align: LEFT
+  hidden: true
+  text: ""
+
+.media_browser_button: &media_browser_button
+  y: 30
+  width: 44
+  height: 44
+  radius: 22
+  ext_click_area: 14
+  pad_all: 0
+  styles: rsk_bg_accent_dark
+  bg_opa: 70%
+  border_width: 0
+
+lvgl:
+  pages:
+    - id: page_media_browser
+      skip: true
+      styles: rsk_page_bg
+      on_load:
+        - if:
+            condition:
+              lambda: 'return redsmartknob::media_browser::browser().depth() == 0;'
+            then:
+              - script.execute: media_browser_open_root
+        - script.execute: media_browser_render
+      on_swipe_right:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute: media_browser_go_back
+      on_swipe_left:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+      on_swipe_up:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute:
+            id: media_browser_scroll
+            delta: ${media_browser_rows}
+      on_swipe_down:
+        - lambda: 'lv_indev_wait_release(lv_indev_get_act());'
+        - script.execute:
+            id: media_browser_scroll
+            delta: -${media_browser_rows}
+      widgets:
+        - button:
+            <<: *media_browser_button
+            id: media_browser_back_button
+            align: TOP_MID
+            x: -86
+            hidden: true
+            on_click:
+              - script.execute: media_browser_go_back
+            widgets:
+              - label:
+                  styles: rsk_font_color_on_accent
+                  text_font: font_icons_large
+                  text: "${icon_back}"
+        - button:
+            <<: *media_browser_button
+            id: media_browser_exit_button
+            align: TOP_MID
+            x: 86
+            on_click:
+              - script.execute: haptic_pulse
+              - script.execute: navigate_to_idle
+              - script.execute: reset_idle_timer
+            widgets:
+              - label:
+                  styles: rsk_font_color_on_accent
+                  text_font: font_icons_large
+                  text: "${icon_close}"
+        # Between the buttons, up to two lines, centred on them
+        # (media_browser_render places it).
+        - label:
+            id: media_browser_title
+            styles: rsk_font_color
+            align: TOP_MID
+            y: 40
+            width: 124
+            long_mode: WRAP
+            text: ""
+        # The rows, in one container that fades in on a new level.
+        - obj:
+            id: media_browser_list
+            align: CENTER
+            width: 100%
+            height: 100%
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  <<: *media_browser_row
+                  id: media_browser_row_0
+                  y: -77
+                  width: 290
+                  on_click:
+                    - script.execute: {id: media_browser_tap, row: 0}
+                  on_long_press:
+                    - script.execute: {id: media_browser_long_press, row: 0}
+                  widgets:
+                    - label:
+                        <<: *media_browser_icon
+                        id: media_browser_icon_0
+                        styles: rsk_font_color2
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_0
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_0
+                              styles: rsk_font_color
+                    - label:
+                        <<: *media_browser_subtitle
+                        id: media_browser_sub_0
+                        styles: rsk_font_color2
+              - obj:
+                  <<: *media_browser_row
+                  id: media_browser_row_1
+                  y: -31
+                  width: 320
+                  on_click:
+                    - script.execute: {id: media_browser_tap, row: 1}
+                  on_long_press:
+                    - script.execute: {id: media_browser_long_press, row: 1}
+                  widgets:
+                    - label:
+                        <<: *media_browser_icon
+                        id: media_browser_icon_1
+                        styles: rsk_font_color2
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_1
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_1
+                              styles: rsk_font_color
+                    - label:
+                        <<: *media_browser_subtitle
+                        id: media_browser_sub_1
+                        styles: rsk_font_color2
+              - obj:
+                  <<: *media_browser_row
+                  id: media_browser_row_2
+                  y: 15
+                  width: 330
+                  styles: rsk_bg_accent
+                  bg_opa: COVER
+                  on_click:
+                    - script.execute: {id: media_browser_tap, row: 2}
+                  on_long_press:
+                    - script.execute: {id: media_browser_long_press, row: 2}
+                  widgets:
+                    - label:
+                        <<: *media_browser_icon
+                        id: media_browser_icon_2
+                        styles: rsk_font_color_on_accent
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_2
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_2
+                              styles: rsk_font_color_on_accent
+                    - label:
+                        <<: *media_browser_subtitle
+                        id: media_browser_sub_2
+                        styles: rsk_font_color_on_accent
+              - obj:
+                  <<: *media_browser_row
+                  id: media_browser_row_3
+                  y: 61
+                  width: 310
+                  on_click:
+                    - script.execute: {id: media_browser_tap, row: 3}
+                  on_long_press:
+                    - script.execute: {id: media_browser_long_press, row: 3}
+                  widgets:
+                    - label:
+                        <<: *media_browser_icon
+                        id: media_browser_icon_3
+                        styles: rsk_font_color2
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_3
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_3
+                              styles: rsk_font_color
+                    - label:
+                        <<: *media_browser_subtitle
+                        id: media_browser_sub_3
+                        styles: rsk_font_color2
+              - obj:
+                  <<: *media_browser_row
+                  id: media_browser_row_4
+                  y: 107
+                  width: 230
+                  on_click:
+                    - script.execute: {id: media_browser_tap, row: 4}
+                  on_long_press:
+                    - script.execute: {id: media_browser_long_press, row: 4}
+                  widgets:
+                    - label:
+                        <<: *media_browser_icon
+                        id: media_browser_icon_4
+                        styles: rsk_font_color2
+                    - obj:
+                        <<: *media_browser_title_box
+                        id: media_browser_tbox_4
+                        widgets:
+                          - label:
+                              <<: *media_browser_title
+                              id: media_browser_text_4
+                              styles: rsk_font_color
+                    - label:
+                        <<: *media_browser_subtitle
+                        id: media_browser_sub_4
+                        styles: rsk_font_color2
+        # Loading, an error, or an empty level.
+        - label:
+            id: media_browser_status
+            styles: rsk_font_color2
+            text_font: theme_font_small
+            align: BOTTOM_MID
+            y: -28
+            width: 200
+            long_mode: DOT
+            text: ""
+
+script:
+  # Show the current level: its title, the rows around the selection, and
+  # whether it is loading.
+  - id: media_browser_render
+    then:
+      - lambda: |-
+          auto& browser = redsmartknob::media_browser::browser();
+          const redsmartknob::media_browser::Level* level = browser.top();
+          // The title: one or two lines, centred on the buttons' middle (y 52).
+          lv_obj_t* title = id(media_browser_title);
+          const int line =
+              lv_font_get_line_height(lv_obj_get_style_text_font(title, LV_PART_MAIN));
+          lv_label_set_long_mode(title, LV_LABEL_LONG_WRAP);
+          lv_obj_set_height(title, LV_SIZE_CONTENT);
+          lv_label_set_text(title, level != nullptr ? level->title.c_str() : "");
+          lv_obj_update_layout(title);
+          int title_height = lv_obj_get_height(title);
+          if (title_height > 2 * line) {
+            title_height = 2 * line;
+            lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+            lv_obj_set_height(title, title_height);
+          }
+          lv_obj_set_y(title, 52 - title_height / 2);
+          if (browser.depth() > 1)
+            lv_obj_clear_flag(id(media_browser_back_button), LV_OBJ_FLAG_HIDDEN);
+          else
+            lv_obj_add_flag(id(media_browser_back_button), LV_OBJ_FLAG_HIDDEN);
+
+          lv_obj_t* rows[] = {id(media_browser_row_0), id(media_browser_row_1),
+                              id(media_browser_row_2), id(media_browser_row_3),
+                              id(media_browser_row_4)};
+          lv_obj_t* icons[] = {id(media_browser_icon_0), id(media_browser_icon_1),
+                               id(media_browser_icon_2), id(media_browser_icon_3),
+                               id(media_browser_icon_4)};
+          lv_obj_t* titles[] = {id(media_browser_text_0), id(media_browser_text_1),
+                                id(media_browser_text_2), id(media_browser_text_3),
+                                id(media_browser_text_4)};
+          lv_obj_t* title_boxes[] = {id(media_browser_tbox_0), id(media_browser_tbox_1),
+                                     id(media_browser_tbox_2), id(media_browser_tbox_3),
+                                     id(media_browser_tbox_4)};
+          lv_obj_t* subtitles[] = {id(media_browser_sub_0), id(media_browser_sub_1),
+                                   id(media_browser_sub_2), id(media_browser_sub_3),
+                                   id(media_browser_sub_4)};
+          auto icon_for =
+              [](const redsmartknob::media_browser::Item& item) -> const char* {
+            const std::string& t = item.type;
+            if (t == "artist") return "${icon_artist}";
+            if (t == "album") return "${icon_album}";
+            if (t == "track") return "${icon_track}";
+            if (t == "playlist") return "${icon_playlist}";
+            if (t == "radio") return "${icon_radio}";
+            if (t == "audiobook") return "${icon_audiobook}";
+            return item.can_expand ? "${icon_folder}" : "${icon_track}";
+          };
+          const int selected = (int)browser.selected();
+          const int middle = ${media_browser_rows} / 2;
+          for (int row = 0; row < ${media_browser_rows}; row++) {
+            const int index = selected + row - middle;
+            const redsmartknob::media_browser::Item* item =
+                index >= 0 ? browser.item(index) : nullptr;
+            if (item == nullptr) {
+              lv_obj_add_flag(rows[row], LV_OBJ_FLAG_HIDDEN);
+              continue;
+            }
+            lv_obj_clear_flag(rows[row], LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(icons[row], icon_for(*item));
+            // One line, as wide as the row leaves; the selected title scrolls
+            // when it doesn't fit.
+            const int width =
+                lv_obj_get_width(rows[row]) - 14 - 18 - ${media_browser_text_x};
+            // Each one line high: without a height, a long text wraps.
+            const int title_height = lv_font_get_line_height(
+                lv_obj_get_style_text_font(titles[row], LV_PART_MAIN));
+            const int subtitle_height = lv_font_get_line_height(
+                lv_obj_get_style_text_font(subtitles[row], LV_PART_MAIN));
+            lv_obj_set_size(title_boxes[row], width, title_height);
+            lv_obj_set_size(titles[row], width, title_height);
+            lv_obj_set_size(subtitles[row], width, subtitle_height);
+            lv_label_set_long_mode(titles[row], row == middle
+                                                    ? LV_LABEL_LONG_SCROLL_CIRCULAR
+                                                    : LV_LABEL_LONG_DOT);
+            lv_label_set_text(titles[row], item->title.c_str());
+            if (item->subtitle.empty()) {
+              lv_obj_add_flag(subtitles[row], LV_OBJ_FLAG_HIDDEN);
+              lv_obj_align(title_boxes[row], LV_ALIGN_LEFT_MID, ${media_browser_text_x},
+                           0);
+            } else {
+              lv_label_set_text(subtitles[row], item->subtitle.c_str());
+              lv_obj_clear_flag(subtitles[row], LV_OBJ_FLAG_HIDDEN);
+              lv_obj_align(title_boxes[row], LV_ALIGN_TOP_LEFT, ${media_browser_text_x},
+                           1);
+            }
+          }
+
+          std::string status;
+          if (!browser.error().empty())
+            status = browser.error();
+          else if (browser.loading())
+            status = "Loading";
+          else if (level != nullptr && level->items.empty())
+            status = "Nothing here";
+          lv_label_set_text(id(media_browser_status), status.c_str());
+
+  # A new level comes in: fade the rows in.
+  - id: media_browser_fade_in
+    then:
+      - lambda: lv_obj_fade_in(id(media_browser_list), 200, 0);
+
+  # Up a level (the back button, or a swipe to the right), fading.
+  - id: media_browser_go_back
+    then:
+      - if:
+          condition:
+            lambda: 'return redsmartknob::media_browser::browser().depth() > 1;'
+          then:
+            - script.execute: haptic_pulse
+            - script.execute: media_browser_back
+            - script.execute: media_browser_fade_in
+      - script.execute: reset_idle_timer
+
+  # Move the selection by `delta` rows (the knob, a swipe), and load the next
+  # page before the end comes into view.
+  - id: media_browser_scroll
+    parameters:
+      delta: int
+    then:
+      - lambda: |-
+          auto& browser = redsmartknob::media_browser::browser();
+          browser.select((int)browser.selected() + delta);
+          const redsmartknob::media_browser::Level* level = browser.top();
+          if (level != nullptr &&
+              browser.selected() + ${media_browser_prefetch} >= level->items.size())
+            id(media_browser_more)->execute();
+      - script.execute: reset_idle_timer
+      - script.execute: media_browser_render
+
+  # A tap on a row: open the item, or play it if it doesn't open.
+  - id: media_browser_tap
+    parameters:
+      row: int
+    then:
+      - lambda: |-
+          auto& browser = redsmartknob::media_browser::browser();
+          const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
+          const redsmartknob::media_browser::Item* item =
+              index >= 0 ? browser.item(index) : nullptr;
+          if (item == nullptr) return;
+          browser.select(index);
+          if (item->can_expand) {
+            id(media_browser_open)->execute(index);
+            id(media_browser_fade_in)->execute();
+          } else if (item->can_play) {
+            id(media_browser_play_and_show)->execute(index);
+          }
+      - script.execute: haptic_pulse
+      - script.execute: reset_idle_timer
+      - script.execute: media_browser_render
+
+  # A long press on a row: play the item, even one that opens (an album).
+  - id: media_browser_long_press
+    parameters:
+      row: int
+    then:
+      - lambda: |-
+          auto& browser = redsmartknob::media_browser::browser();
+          const int index = (int)browser.selected() + row - ${media_browser_rows} / 2;
+          if (index < 0 || browser.item(index) == nullptr) return;
+          browser.select(index);
+          id(media_browser_play_and_show)->execute(index);
+      - script.execute: haptic_pulse
+
+  # Play the item at `index`, and go to Now Playing.
+  - id: media_browser_play_and_show
+    parameters:
+      index: int
+    then:
+      - script.execute:
+          id: media_browser_play
+          index: !lambda 'return index;'
+          enqueue: "play"
+      - script.execute:
+          id: navigate_to_animated
+          target: "media"
+          direction: "FADE"
+
+# vim: set tabstop=2 shiftwidth=2 expandtab:

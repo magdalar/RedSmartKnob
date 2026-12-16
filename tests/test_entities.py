@@ -32,6 +32,7 @@ SAVED_SETTINGS = [
     ("idle_page_preference", "playlists"),
     ("screen_rotation", "180°"),
     ("light_fan_page__enabled", True),
+    ("library_page__enabled", True),
     ("playlist_shuffle", True),
     ("display_album_art", False),
 ]

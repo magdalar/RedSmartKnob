@@ -117,6 +117,13 @@
     "name": "Indoor Temperature Entity",
     "type": "Text"
   },
+  "library_page__enabled": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:library-shelves",
+    "name": "Library Page: Enabled",
+    "type": "Switch"
+  },
   "light_fan_page__enabled": {
     "disabled_by_default": false,
     "entity_category": "CONFIG",

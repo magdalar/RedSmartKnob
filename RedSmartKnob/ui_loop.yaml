@@ -21,7 +21,7 @@ globals:
 
   - id: ui_pages
     type: std::vector<std::string>
-    initial_value: '{"time", "media", "playlists", "light_fan"}'
+    initial_value: '{"time", "media", "playlists", "browse", "light_fan"}'
 
   # The arc menu popup's items (a copy of ui_pages when it opened) and the
   # index of the selected one.
@@ -45,6 +45,9 @@ substitutions:
   help_seen_key: "0x48454C50"
 
 esphome:
+  includes:
+    # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
+    - include/page_order.h
   on_boot:
     - priority: 600
       then:
@@ -80,6 +83,7 @@ select:
       - "time"
       - "media"
       - "playlists"
+      - "browse"
       - "light_fan"
     initial_option: "time"
     on_value:
@@ -192,6 +196,9 @@ script:
           pages.push_back("playlists");
 
           // Conditionally add optional pages
+          if (id(enable_media_browser).state) {
+            pages.push_back("browse");
+          }
           if (id(enable_light_fan_page).state) {
             pages.push_back("light_fan");
           }
@@ -323,6 +330,8 @@ script:
             page_ptr = id(page_media_overlay).obj;
           else if (target == "playlists")
             page_ptr = id(page_media_playlists).obj;
+          else if (target == "browse")
+            page_ptr = id(page_media_browser).obj;
           else if (target == "light_fan")
             page_ptr = id(page_light_fan).obj;
           // Popups are also supported in internal_navigate_to_animated
@@ -345,7 +354,8 @@ script:
 
   # The knob (devices/*/device/rotary_knob.yaml): `delta` is +1 for the next
   # page, -1 for the previous one. A turn while the screen is off (or fading
-  # out) only wakes it. On a page, it steps page (page_step). In a menu opened
+  # out) only wakes it. On a page, it steps page (page_step), except on the
+  # browse page, where it moves through the list. In a menu opened
   # by a swipe down, it only moves the selection; in the menu a step brought
   # up, it keeps stepping page. With another popup open, it closes the popup.
   - id: knob_turn
@@ -376,10 +386,20 @@ script:
                       then:
                         - script.execute: hide_popups
                       else:
-                        - script.execute:
-                            id: page_step
-                            delta: !lambda 'return delta;'
-                            direction: "FADE"
+                        # On the browse page, the knob moves through the list:
+                        # right (delta -1) goes down it.
+                        - if:
+                            condition:
+                              lambda: 'return id(current_page_enum).current_option() == "browse";'
+                            then:
+                              - script.execute:
+                                  id: media_browser_scroll
+                                  delta: !lambda 'return -delta;'
+                            else:
+                              - script.execute:
+                                  id: page_step
+                                  delta: !lambda 'return delta;'
+                                  direction: "FADE"
 
   # One knob step each way, for the encoder (devices/*/device/rotary_knob.yaml)
   # and the test_knob_* actions.
@@ -443,7 +463,8 @@ script:
                               id(current_page_enum).current_option());
           const int current =
               (it != items.end()) ? std::distance(items.begin(), it) : 0;
-          id(menu_selected) = ((current + delta) % n + n) % n;
+          id(menu_selected) =
+              redsmartknob::page_order::step(items, n, current, delta, true);
           id(menu_peek) = true;
           id(menu_peek_delay_ms) =
               direction == "FADE" ? ${menu_peek_ms} : ${menu_peek_swipe_ms};
@@ -525,6 +546,7 @@ script:
               {"time", "${icon_clock}", "Time"},
               {"media", "${icon_music}", "Now Playing"},
               {"playlists", "${icon_playlist}", "Playlists"},
+              {"browse", "${icon_library}", "Library"},
               {"light_fan", "${icon_lightbulb}", "Lights & Fan"},
           };
           auto lookup = [](const std::string& page) -> const Item& {
@@ -613,13 +635,16 @@ script:
 
   # Move the menu's selection by `delta` items (the knob), wrapping around.
   # When a page step brought the menu up, the page follows the selection.
+  # In the menu a page step brought up, the selection passes over the browse
+  # page, as page_step does (include/page_order.h).
   - id: menu_move
     parameters:
       delta: int
     then:
       - lambda: |-
           const int n = std::min<int>(id(menu_items).size(), ${menu_max_items});
-          if (n > 0) id(menu_selected) = ((id(menu_selected) + delta) % n + n) % n;
+          id(menu_selected) = redsmartknob::page_order::step(
+              id(menu_items), n, id(menu_selected), delta, id(menu_peek));
       - if:
           condition:
             lambda: 'return id(menu_peek);'

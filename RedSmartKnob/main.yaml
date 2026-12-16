@@ -16,6 +16,8 @@ substitutions:
   # The shortest "Screen timeout delay" the setting allows, in seconds. The
   # host test build lowers it.
   screen_timeout_secs_min: "10"
+  # How long the media browser waits for Home Assistant to answer a call.
+  media_browser_timeout: 10s
 
   # Your weather entity in Home Assistant. You can configure it via HA.
   weather: weather.not_set_yet
@@ -61,6 +63,7 @@ packages:
   app_lvgl_page_media_overlay: !include lvgl_page_media_overlay.yaml
   app_lvgl_page_media_playlists: !include lvgl_page_media_playlists.yaml
   app_lvgl_page_media_controls: !include lvgl_page_media_controls.yaml
+  app_lvgl_page_media_browser: !include lvgl_page_media_browser.yaml
   app_lvgl_page_light_fan: !include lvgl_page_light_fan.yaml
   app_lvgl_page_menu: !include lvgl_page_menu.yaml
   app_lvgl_page_help: !include lvgl_page_help.yaml
@@ -73,6 +76,8 @@ packages:
   # Wiring between the lvgl UI and the mediaplayer.
   app_actions_media: !include actions_media.yaml
   app_actions_light_fan: !include actions_light_fan.yaml
+  # Browsing Music Assistant's library (lvgl_page_media_browser.yaml).
+  app_media_browser: !include media_browser.yaml
 
   # Device-specific empty script stubs. Thes should be '!extend'ed in the
   # device-specific configs as appropriate.
