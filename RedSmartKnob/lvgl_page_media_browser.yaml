@@ -15,9 +15,9 @@
 
 substitutions:
   media_browser_rows: "5"
-  # Load the next page when the selection gets this close to the end (half
-  # a page, so a flick seldom reaches it).
-  media_browser_prefetch: "15"
+  # The rows' pitch, in px (their y below): a drag moves the list a row per
+  # this much (include/list_scroll.h).
+  media_browser_row_pitch: "46"
   # Where a row's title and artist start (after its icon).
   media_browser_text_x: "26"
 
@@ -88,7 +88,10 @@ lvgl:
       skip: true
       styles: rsk_page_bg
       on_load:
-        - lambda: redsmartknob::media_browser::scroller().stop();
+        - lambda: |-
+            auto& scroller = redsmartknob::media_browser::scroller();
+            scroller.stop();
+            scroller.set_row_height(${media_browser_row_pitch});
         - if:
             condition:
               lambda: 'return redsmartknob::media_browser::browser().depth() == 0;'
@@ -123,11 +126,11 @@ lvgl:
             if (dragging) id(media_browser_step)->execute();
             const bool coasting = scroller.release(millis());
             if (dragging)
-              ESP_LOGD(
-                  "media_browser", "Drag ends at %.2f px/ms%s", scroller.release_speed(),
-                  coasting
-                      ? (scroller.by_letter() ? ", coasting by letter" : ", coasting")
-                      : "");
+              ESP_LOGD("media_browser", "Drag ends at %.1f rows/s%s",
+                       scroller.release_speed() * 1000,
+                       coasting ? (scroller.by_letter() ? ", coasting by letter"
+                                                        : ", coasting")
+                                : "");
             if (coasting)
               id(media_browser_coast)->execute();
             else
@@ -475,16 +478,15 @@ script:
           auto& browser = redsmartknob::media_browser::browser();
           redsmartknob::media_browser::scroller().stop();
           browser.select((int)browser.selected() + delta);
-          const redsmartknob::media_browser::Level* level = browser.top();
-          if (level != nullptr &&
-              browser.selected() + ${media_browser_prefetch} >= level->items.size())
-            id(media_browser_more)->execute();
+      - script.execute: media_browser_fill
       - script.execute: reset_idle_timer
       - script.execute: media_browser_render
 
   # Take the steps a drag or flick has made (redsmartknob::list_scroll): a
-  # row each, or a letter each in a fast flick. Coasting stops at either end
-  # of what is loaded; the next page loads before that, if there is one.
+  # row each, or a letter each in a fast flick. Rows stop at either end of
+  # what is loaded (the next page loads before that, if there is one);
+  # letters, with a letter index, go on to letters not loaded yet, which then
+  # load.
   - id: media_browser_step
     then:
       - lambda: |-
@@ -502,25 +504,20 @@ script:
               if (blocked) break;
               to = next;
             }
+            if (to != from && browser.go_to(to)) id(media_browser_pump)->execute();
+            const std::string letter = browser.letter_at(to);
+            if (!letter.empty()) {
+              lv_label_set_text(id(media_browser_letter), letter.c_str());
+              lv_obj_clear_flag(id(media_browser_letter), LV_OBJ_FLAG_HIDDEN);
+              id(media_browser_letter_hide)->execute();
+            }
           } else {
             const int want = (int)from + steps;
             to = browser.select(want);
             blocked = (int)to != want;
           }
-          browser.select((int)to);
           if (blocked) scroller.stop();
-          if (scroller.by_letter()) {
-            const auto* item = browser.item(to);
-            if (item != nullptr) {
-              lv_label_set_text(id(media_browser_letter), item->letter.c_str());
-              lv_obj_clear_flag(id(media_browser_letter), LV_OBJ_FLAG_HIDDEN);
-              id(media_browser_letter_hide)->execute();
-            }
-          }
-          const redsmartknob::media_browser::Level* level = browser.top();
-          if (level != nullptr &&
-              browser.selected() + ${media_browser_prefetch} >= level->items.size())
-            id(media_browser_more)->execute();
+          id(media_browser_fill)->execute();
           if (to != from) id(media_browser_render)->execute();
 
   # A flick: the list coasts on until it stops, or a press catches it.

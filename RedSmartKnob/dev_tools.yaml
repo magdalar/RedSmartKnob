@@ -102,8 +102,9 @@ api:
             on_error:
               - lambda: 'ESP_LOGW("test_hooks", "Action failed: %s", error.c_str());'
     # Drive the media browser (media_browser.yaml) as its page will:
-    # `command` is open_root, open, back, more or play (`index` for open and
-    # play, `enqueue` for play).
+    # `command` is open_root, open, back, more, play (`index` for open and
+    # play, `enqueue` for play) or flick: the list coasts as after a flick at
+    # `index` rows/s (+ down the list), whatever speed touches read.
     - action: test_media_browser
       variables:
         command: string
@@ -121,6 +122,9 @@ api:
               id(media_browser_more)->execute();
             } else if (command == "play") {
               id(media_browser_play)->execute(index, enqueue);
+            } else if (command == "flick") {
+              redsmartknob::media_browser::scroller().fling(index / 1000.0f, millis());
+              id(media_browser_coast)->execute();
             } else {
               ESP_LOGW("test_hooks", "Unknown media browser command: %s",
                        command.c_str());
@@ -176,9 +180,11 @@ api:
         - lambda: redsmartknob::touch_inject::release(id(my_touchscreen));
         - logger.log: "Touch released"
     # A whole swipe, timed on the knob: press at (x0, y0), move to (x1, y1) in
-    # 20 steps over duration_ms, then release. Sent move by move over the
-    # network, steps arrive in bursts, and LVGL drops a gesture when one of its
-    # reads (every 30 ms) sees no movement.
+    # 20 steps over duration_ms, hold still hold_ms, then release. Sent move by
+    # move over the network, steps arrive in bursts, and LVGL drops a gesture
+    # when one of its reads (every 30 ms) sees no movement. A short hold (60
+    # ms) lets LVGL read the last position; none lifts the finger still
+    # moving, a flick.
     - action: test_touch_swipe
       variables:
         x0: int
@@ -186,6 +192,7 @@ api:
         x1: int
         y1: int
         duration_ms: int
+        hold_ms: int
       then:
         - lambda: redsmartknob::touch_inject::press(id(my_touchscreen), x0, y0);
         - repeat:
@@ -196,8 +203,7 @@ api:
                   const int i = iteration + 1;
                   redsmartknob::touch_inject::move(id(my_touchscreen), x0 + (x1 - x0) * i / 20,
                                                    y0 + (y1 - y0) * i / 20);
-        # Let LVGL read the last position before the finger lifts.
-        - delay: 60ms
+        - delay: !lambda "return hold_ms;"
         - lambda: redsmartknob::touch_inject::release(id(my_touchscreen));
         - logger.log: "Touch released"
     # Several swipes in a row, timed on the knob as test_touch_swipe times one,

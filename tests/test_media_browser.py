@@ -143,13 +143,17 @@ async def test_folder_pages_through_get_library(device: Device) -> None:
     # All loaded: no more calls.
     await command(device, "more")
     await asyncio.sleep(0.3)
+    # Pages, and once the first is in, the letter index.
     calls = device.actions_named(GET_LIBRARY)
-    assert [c.data_template["offset"] for c in calls] == [
+    index = [c for c in calls if c.data_template["limit"] == "{{ 1000 }}"]
+    assert [c.data_template["offset"] for c in index] == ["{{ 0 }}"]
+    pages = [c for c in calls if c not in index]
+    assert [c.data_template["offset"] for c in pages] == [
         "{{ 0 }}",
         "{{ 30 }}",
         "{{ 60 }}",
     ]
-    assert {c.data_template["limit"] for c in calls} == {"{{ 30 }}"}
+    assert {c.data_template["limit"] for c in pages} == {"{{ 30 }}"}
     assert {c.data["media_type"] for c in calls} == {"album"}
 
 
@@ -380,29 +384,46 @@ async def test_drag_is_not_a_tap(device: Device) -> None:
     assert level["path"] == ["Library", "Albums"]
 
 
-async def test_flick_coasts_on(device: Device) -> None:
+async def test_flick_lifted_moving_coasts(device: Device) -> None:
     add_library(device, albums(40))
     await open_folder_on_page(device, 1)
-    # Lifted while moving, the list coasts past the rows dragged, and stops.
-    await device.swipe(*drag_rows(3), duration=0.25, flick=True)
+    await device.swipe(*drag_rows(3), duration=0.15, flick=True)
     await wait_for(
-        lambda: device.state_of("current_page") == "browse", 1, "the page"
+        lambda: device.log().count("Drag ends at") > 0, 5, "the drag to end"
     )
+    # How fast the host reads it varies with its load: check the coasting
+    # itself with "flick" below.
+    line = device.log()[device.log().rindex("Drag ends at") :].split("\n")[0]
+    speed = float(line.split("Drag ends at ")[1].split()[0])  # rows/s
+    assert "coasting" in line or abs(speed) < 5.5, line
+
+
+async def flick(device: Device, speed: int) -> int:
+    """A flick at `speed` rows/s (+ down the list); where it stops."""
+    await command(device, "flick", index=speed)
     deadline = time.monotonic() + 5
     last = -1
     while True:
-        current = (await state(device))["selected"]
-        if current == last and current > 3:
-            break
-        if time.monotonic() > deadline:
-            raise AssertionError(f"still at {current}")
-        last = current
         await asyncio.sleep(0.5)
-    assert 4 <= current <= 15, current
-    # A flick down comes back up.
-    await device.swipe(*drag_rows(-3), duration=0.25, flick=True)
-    await device.settle(2)
-    assert (await state(device))["selected"] < current - 3
+        current = await settled(device)
+        if current["selected"] == last:
+            return last
+        if time.monotonic() > deadline:
+            raise AssertionError(f"still coasting: {current}")
+        last = current["selected"]
+
+
+async def test_flick_coasts_on(device: Device) -> None:
+    add_library(device, albums(40))
+    await open_folder_on_page(device, 1)
+    # About speed x 350 ms: 13 rows/s is 4-5 rows; it slows to a stop.
+    assert 3 <= await flick(device, 13) <= 6
+    # Faster goes further.
+    start = (await state(device))["selected"]
+    assert await flick(device, 26) - start >= 7
+    # Up the list.
+    start = (await state(device))["selected"]
+    assert start - await flick(device, -13) >= 3
 
 
 async def test_fast_flick_jumps_by_letter(device: Device) -> None:
@@ -413,13 +434,70 @@ async def test_fast_flick_jumps_by_letter(device: Device) -> None:
     level = await open_folder_on_page(device, 0)
     assert level["path"] == ["Library", "Artists"]
     assert level["count"] == 30
-    # Fast and far: it lands on the first artist of a letter, further on than
-    # rows alone would go.
-    await device.swipe(*drag_rows(5), duration=0.08, steps=20, flick=True)
-    await device.settle(2)
-    current = await state(device)
-    assert current["selected"] % 3 == 0, current["selected"]
-    assert current["selected"] >= 9, current["selected"]
+    # Fast: it lands on the first artist of a letter, further on than rows
+    # would go.
+    stop = await flick(device, 54)
+    assert stop % 3 == 0 and stop >= 9, stop
+    # Back up, a letter at a time too.
+    assert (await flick(device, -33)) % 3 == 0
+
+
+async def letters_loaded(device: Device) -> dict:
+    deadline = time.monotonic() + 5
+    while (current := await state(device))["total"] < 0:
+        if time.monotonic() > deadline:
+            raise AssertionError(f"no letter index: {current}")
+        await asyncio.sleep(0.1)
+    return current
+
+
+async def test_letter_index(device: Device) -> None:
+    names = (
+        ["(What's the Story)", "2Pac", "Abba", "The Beatles", "Bjork"]
+        + ["Émilie Simon", "Elbow"]
+        + [f"Kino {n:03}" for n in range(40)]
+        + ["Queen"]
+    )
+    add_library(device, artists(names))
+    await command(device, "open_root")
+    await settled(device)
+    await open_item(device, "Artists")
+    current = await letters_loaded(device)
+    # In the fake's order (by lower-case name: "(what's...", "2pac",
+    # "abba", "bjork", "elbow", "kino ...", "queen", "the beatles", "émilie
+    # simon"), each takes the first letter it could sort under that doesn't
+    # go back ("(What's" as is under #, "The Beatles" under T after Q). The
+    # last, "Émilie", is out of place, and left out.
+    assert current["letters"] == [
+        ["#", 0],
+        ["A", 2],
+        ["B", 3],
+        ["E", 4],
+        ["K", 5],
+        ["Q", 45],
+        ["T", 46],
+    ]
+    assert current["total"] == 48
+    call = device.actions_named(GET_LIBRARY)[-1]
+    assert call.data_template["offset"] == "{{ 0 }}"
+    assert call.data_template["limit"] == "{{ 1000 }}"
+
+
+async def test_fast_flick_jumps_past_what_is_loaded(device: Device) -> None:
+    names = [
+        f"{letter} Artist {n:02}" for letter in "ABCDEFGHIJ" for n in range(30)
+    ]
+    add_library(device, artists(names))
+    await open_folder_on_page(device, 0)
+    await letters_loaded(device)
+    await flick(device, 54)
+    current = await settled(device)
+    # On a letter's first artist, past the first page, and loaded there.
+    assert current["selected"] % 30 == 0, current["selected"]
+    assert current["selected"] >= 60, current["selected"]
+    assert current["base"] <= current["selected"] - 2
+    first = current["selected"] - current["base"]
+    assert current["items"][first]["title"] == names[current["selected"]]
 
 
 async def test_album_tracks_show_their_artist(device: Device) -> None:

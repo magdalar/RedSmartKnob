@@ -6,6 +6,8 @@
 #   media_browser_open(index)    open an item of the current level
 #   media_browser_back           go back a level
 #   media_browser_more           load the current level's next page
+#   media_browser_fill           load the page the selection is coming to
+#   media_browser_go_to(index)   select an item, loading it if need be
 #   media_browser_play(index, enqueue)  play an item (enqueue: play, next,
 #                                add or replace, as music_assistant.play_media)
 #
@@ -76,6 +78,31 @@ script:
             - script.execute: media_browser_pump
             - script.execute: media_browser_render
 
+  # Load the page the selection is coming to, before or after what is
+  # loaded, if it is near either edge (Browser::fill).
+  - id: media_browser_fill
+    then:
+      - if:
+          condition:
+            lambda: 'return redsmartknob::media_browser::browser().fill();'
+          then:
+            - script.execute: media_browser_pump
+            - script.execute: media_browser_render
+
+  # Select the item at `index`, loaded or not: one that isn't is loaded, with
+  # the rows around it (Browser::go_to).
+  - id: media_browser_go_to
+    parameters:
+      index: int
+    then:
+      - if:
+          condition:
+            lambda: 'return redsmartknob::media_browser::browser().go_to(index);'
+          then:
+            - script.execute: media_browser_pump
+      - script.execute: media_browser_fill
+      - script.execute: media_browser_render
+
   - id: media_browser_play
     mode: queued
     parameters:
@@ -137,10 +164,15 @@ script:
                   config_entry_id: !lambda |-
                     return "{{ config_entry_id('" + id(preference_media_player_entity).state +
                            "') }}";
-                  limit: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::PAGE_SIZE) + " }}";'
+                  limit: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().limit) + " }}";'
                   offset: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().offset) + " }}";'
                 capture_response: true
-                response_template: !lambda 'return redsmartknob::media_browser::library_template();'
+                # A page, or a chunk of the letter index.
+                response_template: !lambda |-
+                  return redsmartknob::media_browser::browser().in_flight().kind ==
+                                 redsmartknob::media_browser::Request::INDEX
+                             ? redsmartknob::media_browser::browser().index_template()
+                             : redsmartknob::media_browser::library_template();
                 on_success:
                   - lambda: |-
                       if (redsmartknob::media_browser::browser().on_response(seq, response))
