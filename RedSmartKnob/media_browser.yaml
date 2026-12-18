@@ -122,13 +122,24 @@ script:
                   - redsmartknob::media_browser::browser().item(index)->id.c_str()
                   - redsmartknob::media_browser::browser().item(index)->type.c_str()
                   - enqueue.c_str()
-            - homeassistant.action:
-                action: music_assistant.play_media
-                data:
-                  entity_id: !lambda 'return id(preference_media_player_entity).state;'
-                  media_id: !lambda 'return redsmartknob::media_browser::browser().item(index)->id;'
-                  media_type: !lambda 'return redsmartknob::media_browser::browser().item(index)->type;'
-                  enqueue: !lambda 'return enqueue;'
+            # With the Music Assistant user, if one is set (actions_media.yaml).
+            - if:
+                condition:
+                  lambda: 'return id(preference_ma_username).state.empty();'
+                then:
+                  - homeassistant.action:
+                      action: music_assistant.play_media
+                      data: &browser_play_data
+                        entity_id: !lambda 'return id(preference_media_player_entity).state;'
+                        media_id: !lambda 'return redsmartknob::media_browser::browser().item(index)->id;'
+                        media_type: !lambda 'return redsmartknob::media_browser::browser().item(index)->type;'
+                        enqueue: !lambda 'return enqueue;'
+                else:
+                  - homeassistant.action:
+                      action: music_assistant.play_media
+                      data:
+                        <<: *browser_play_data
+                        username: !lambda 'return id(preference_ma_username).state;'
 
   # Send the call the browser wants, if none is in flight.
   - id: media_browser_pump
@@ -154,33 +165,45 @@ script:
           condition:
             lambda: 'return redsmartknob::media_browser::browser().in_flight().source == redsmartknob::media_browser::Source::LIBRARY;'
           then:
-            - homeassistant.action:
-                action: music_assistant.get_library
-                data:
-                  media_type: !lambda 'return redsmartknob::media_browser::browser().in_flight().id;'
-                  order_by: sort_name
-                # HA wants numbers here, and the config entry from the player.
-                data_template:
-                  config_entry_id: !lambda |-
-                    return "{{ config_entry_id('" + id(preference_media_player_entity).state +
-                           "') }}";
-                  limit: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().limit) + " }}";'
-                  offset: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().offset) + " }}";'
-                capture_response: true
-                # A page, or a chunk of the letter index.
-                response_template: !lambda |-
-                  return redsmartknob::media_browser::browser().in_flight().kind ==
-                                 redsmartknob::media_browser::Request::INDEX
-                             ? redsmartknob::media_browser::browser().index_template()
-                             : redsmartknob::media_browser::library_template();
-                on_success:
-                  - lambda: |-
-                      if (redsmartknob::media_browser::browser().on_response(seq, response))
-                        id(media_browser_done)->execute();
-                on_error:
-                  - lambda: |-
-                      if (redsmartknob::media_browser::browser().on_error(seq, error))
-                        id(media_browser_done)->execute();
+            # With the Music Assistant user, if one is set (actions_media.yaml).
+            - if:
+                condition:
+                  lambda: 'return id(preference_ma_username).state.empty();'
+                then:
+                  - homeassistant.action:
+                      <<: &get_library_call
+                        action: music_assistant.get_library
+                        # HA wants numbers here, and the config entry from the player.
+                        data_template:
+                          config_entry_id: !lambda |-
+                            return "{{ config_entry_id('" + id(preference_media_player_entity).state +
+                                   "') }}";
+                          limit: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().limit) + " }}";'
+                          offset: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().offset) + " }}";'
+                        capture_response: true
+                        # A page, or a chunk of the letter index.
+                        response_template: !lambda |-
+                          return redsmartknob::media_browser::browser().in_flight().kind ==
+                                         redsmartknob::media_browser::Request::INDEX
+                                     ? redsmartknob::media_browser::browser().index_template()
+                                     : redsmartknob::media_browser::library_template();
+                        on_success:
+                          - lambda: |-
+                              if (redsmartknob::media_browser::browser().on_response(seq, response))
+                                id(media_browser_done)->execute();
+                        on_error:
+                          - lambda: |-
+                              if (redsmartknob::media_browser::browser().on_error(seq, error))
+                                id(media_browser_done)->execute();
+                      data: &get_library_data
+                        media_type: !lambda 'return redsmartknob::media_browser::browser().in_flight().id;'
+                        order_by: sort_name
+                else:
+                  - homeassistant.action:
+                      <<: *get_library_call
+                      data:
+                        <<: *get_library_data
+                        username: !lambda 'return id(preference_ma_username).state;'
           else:
             - if:
                 condition:

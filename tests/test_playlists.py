@@ -64,6 +64,24 @@ async def test_media_id_plays_playlist(device: Device) -> None:
     await device.wait_for_state("current_page", "time")  # back to the idle page
 
 
+async def test_music_assistant_username(device: Device) -> None:
+    device.add_ha_entity(FakeMediaPlayer())
+    await open_playlists(
+        device, playlist_1=PLAYLIST, music_assistant_username="aidan"
+    )
+    device.actions.clear()
+    await device.tap(*BUTTONS[1])
+
+    call = await device.wait_for_action("music_assistant.play_media")
+    assert call.data == {
+        "entity_id": DEFAULT_PLAYER,
+        "media_id": PLAYLIST,
+        "media_type": "playlist",
+        "enqueue": "replace",
+        "username": "aidan",
+    }
+
+
 async def test_script_entry_runs_script(device: Device) -> None:
     await open_playlists(device, playlist_2=SCRIPT)
     device.actions.clear()

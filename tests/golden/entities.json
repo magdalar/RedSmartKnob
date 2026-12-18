@@ -186,6 +186,14 @@
     "name": "Music Assistant Media Player Entity",
     "type": "Text"
   },
+  "music_assistant_username": {
+    "disabled_by_default": false,
+    "entity_category": "CONFIG",
+    "icon": "mdi:account-music",
+    "mode": "TEXT",
+    "name": "Music Assistant Username",
+    "type": "Text"
+  },
   "playlist_1": {
     "disabled_by_default": false,
     "entity_category": "CONFIG",

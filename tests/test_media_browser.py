@@ -19,6 +19,7 @@ from fake_ha import LibraryItem
 from fake_ha import sample_library
 from test_navigation import enable_library_page
 from test_navigation import go_to
+from test_playlists import set_text
 
 pytestmark = pytest.mark.asyncio
 
@@ -155,6 +156,8 @@ async def test_folder_pages_through_get_library(device: Device) -> None:
     ]
     assert {c.data_template["limit"] for c in pages} == {"{{ 30 }}"}
     assert {c.data["media_type"] for c in calls} == {"album"}
+    # No Music Assistant user set: no username.
+    assert not any("username" in c.data for c in calls)
 
 
 async def test_browse_into_artist_and_back(device: Device) -> None:
@@ -197,7 +200,40 @@ async def test_play_item(device: Device) -> None:
     assert call.data["media_id"] == "library://album/2"
     assert call.data["media_type"] == "album"
     assert call.data["enqueue"] == "next"
+    assert "username" not in call.data
     assert len(device.actions_named("music_assistant.play_media")) == 1
+
+
+async def test_music_assistant_username(device: Device) -> None:
+    """The username setting goes with every get_library and play_media."""
+    add_library(device, albums(40))
+    await set_text(device, "music_assistant_username", "aidan")
+    await command(device, "open_root")
+    await settled(device)
+    await open_item(device, "Albums")
+    await command(device, "more")
+    await settled(device)
+    await command(device, "play", 2, "play")
+    play = await device.wait_for_action("music_assistant.play_media")
+    assert play.data["username"] == "aidan"
+    assert play.data["media_id"] == "library://album/2"
+    assert play.data["enqueue"] == "play"
+    calls = device.actions_named(GET_LIBRARY)
+    # Pages and the letter index alike.
+    assert len(calls) >= 3
+    assert {c.data.get("username") for c in calls} == {"aidan"}
+    assert {c.data["media_type"] for c in calls} == {"album"}
+
+    # Cleared, it's left out again.
+    await set_text(device, "music_assistant_username", "")
+    device.actions.clear()
+    await command(device, "back")
+    await open_item(device, "Albums")
+    await command(device, "play", 1, "add")
+    play = await device.wait_for_action("music_assistant.play_media")
+    assert "username" not in play.data
+    calls = device.actions_named(GET_LIBRARY)
+    assert calls and not any("username" in c.data for c in calls)
 
 
 async def test_failed_call(device: Device) -> None:
