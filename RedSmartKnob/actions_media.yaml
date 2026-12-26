@@ -93,6 +93,21 @@ text:
                    x.c_str());
           id(slow_trigger_reboot_sequence)->execute();
 
+  # A Music Assistant user name (MA 2.11+ has user accounts), sent as
+  # `username` on the music_assistant actions: MA then uses that user's
+  # providers for the library, and their audiobook resume points. Empty, the
+  # actions go without it, as for MA's default user.
+  - platform: template
+    name: "Music Assistant Username"
+    id: preference_ma_username
+    entity_category: config
+    icon: "mdi:account-music"
+    mode: text
+    optimistic: true
+    initial_value: ""
+    max_length: 64
+    restore_value: true
+
 esphome:
   includes:
     # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
@@ -599,13 +614,23 @@ script:
                   - logger.log:
                       format: "Playing playlist: %s"
                       args: [ "media_id.c_str()" ]
-                  - homeassistant.service:
-                      service: music_assistant.play_media
-                      data:
-                        entity_id: !lambda 'return id(preference_media_player_entity).state;'
-                        media_id: !lambda 'return media_id.c_str();'
-                        media_type: playlist
-                        enqueue: replace
+                  - if:
+                      condition:
+                        lambda: 'return id(preference_ma_username).state.empty();'
+                      then:
+                        - homeassistant.action:
+                            action: music_assistant.play_media
+                            data: &play_playlist_data
+                              entity_id: !lambda 'return id(preference_media_player_entity).state;'
+                              media_id: !lambda 'return media_id.c_str();'
+                              media_type: playlist
+                              enqueue: replace
+                      else:
+                        - homeassistant.action:
+                            action: music_assistant.play_media
+                            data:
+                              <<: *play_playlist_data
+                              username: !lambda 'return id(preference_ma_username).state;'
       - script.execute: navigate_to_idle
 
 # vim: set tabstop=2 shiftwidth=2 expandtab:
