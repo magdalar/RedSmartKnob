@@ -299,3 +299,50 @@ async def test_firmware_gets_templated_response(device: Device) -> None:
 async def test_firmware_gets_action_error(device: Device) -> None:
     line = await action_response(device, "music_assistant.get_library")
     assert line == "Action failed: nothing answers music_assistant.get_library"
+
+
+LETTER_INDEX = [
+    {"letter": "#", "offset": 0},
+    {"letter": "A", "offset": 30},
+    {"letter": "B", "offset": 129},
+]
+
+
+@pytest.mark.asyncio
+async def test_ma_command_through_mass_queue(device: Device) -> None:
+    """test_ma_command (issue #79): an MA command via mass_queue."""
+    sent = []
+
+    def send_command(data: dict) -> dict:
+        sent.append(data)
+        return {"result": LETTER_INDEX}
+
+    device.ha_responders["mass_queue.send_command"] = send_command
+    before = len(device.log())
+    await device.call(
+        "test_ma_command",
+        config_entry_id="mq123",
+        command="music/albums/letter_index",
+        data="{{ {'sort_field': 'sort_name', 'user': 'aidan'} }}",
+        response_template=(
+            "{{ response['result'] | map(attribute='offset') | list"
+            " | to_json }}"
+        ),
+    )
+
+    def logged() -> str | None:
+        m = re.search(r"MA command part 0: (.*)", device.log()[before:])
+        return m and m.group(1)
+
+    part = await wait_for(logged, 10, "the MA command's response")
+    # HA parses the rendered list, so it arrives as a list.
+    assert json.loads(part)["response"] == [0, 30, 129]
+    assert re.search(r"MA command response: \d+ bytes in \d+ ms", device.log())
+    # HA renders the data template into the command's arguments.
+    assert sent == [
+        {
+            "config_entry_id": "mq123",
+            "command": "music/albums/letter_index",
+            "data": {"sort_field": "sort_name", "user": "aidan"},
+        }
+    ]

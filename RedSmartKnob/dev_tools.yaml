@@ -28,6 +28,11 @@ esphome:
       then:
         - lambda: redsmartknob::test_run::load();
 
+globals:
+  - id: test_ma_command_started
+    type: uint32_t
+    initial_value: "0"
+
 # While a test run holds the knob, keep Home Assistant out
 # (include/dev/test_run.h).
 interval:
@@ -101,6 +106,51 @@ api:
                   ESP_LOGI("test_hooks", "Action response: %s", out.c_str());
             on_error:
               - lambda: 'ESP_LOGW("test_hooks", "Action failed: %s", error.c_str());'
+    # Spike (issue #79): send a Music Assistant API command through
+    # mass_queue.send_command, e.g. music/albums/letter_index. `data` is HA
+    # template text that renders to the command's arguments, like
+    # "{{ {'sort_field': 'sort_name'} }}"; `config_entry_id` is mass_queue's
+    # config entry (it has no entities to find it from). The knob logs the
+    # response, its size and how long it took.
+    - action: test_ma_command
+      variables:
+        config_entry_id: string
+        command: string
+        data: string
+        response_template: string
+      then:
+        - globals.set:
+            id: test_ma_command_started
+            value: !lambda 'return millis();'
+        - logger.log:
+            tag: test_hooks
+            level: INFO
+            format: "Sending MA command %s, data %s"
+            args: [command.c_str(), data.c_str()]
+        - homeassistant.action:
+            action: mass_queue.send_command
+            data:
+              config_entry_id: !lambda 'return config_entry_id;'
+              command: !lambda 'return command;'
+            data_template:
+              data: !lambda 'return data;'
+            capture_response: true
+            response_template: !lambda 'return response_template;'
+            on_success:
+              - lambda: |-
+                  std::string out;
+                  serializeJson(response, out);
+                  ESP_LOGI("test_hooks", "MA command response: %u bytes in %u ms",
+                           (unsigned)out.size(),
+                           (unsigned)(millis() - id(test_ma_command_started)));
+                  // The log cuts long lines: in pieces.
+                  for (size_t i = 0; i < out.size(); i += 400)
+                    ESP_LOGI("test_hooks", "MA command part %u: %s", (unsigned)(i / 400),
+                             out.substr(i, 400).c_str());
+            on_error:
+              - lambda: |-
+                  ESP_LOGW("test_hooks", "MA command failed after %u ms: %s",
+                           (unsigned)(millis() - id(test_ma_command_started)), error.c_str());
     # Drive the media browser (media_browser.yaml) as its page will:
     # `command` is open_root, open, back, more, play (`index` for open and
     # play, `enqueue` for play) or flick: the list coasts as after a flick at
