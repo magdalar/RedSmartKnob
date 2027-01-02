@@ -19,6 +19,7 @@ from dataclasses import field
 import datetime
 import json
 import math
+import re
 import time
 
 from jinja2 import StrictUndefined
@@ -549,6 +550,32 @@ class FakeMusicLibrary:
                 )
                 return level
         raise LookupError(f"Media not found: {content_type} / {content_id}")
+
+    def send_command(self, data: Mapping[str, object]) -> dict[str, object]:
+        """mass_queue.send_command, for MA's music/<type>s/letter_index.
+
+        Where each first letter starts in get_library's order, as
+        {"result": [{"letter", "offset"}, ...]}. Other commands fail.
+        """
+        if not data.get("config_entry_id"):
+            raise ValueError("No config entry ID received in service call!")
+        m = re.fullmatch(r"music/(\w+)s/letter_index", str(data["command"]))
+        if not m:
+            raise ValueError(f"unknown command: {data["command"]!r}")
+        args = data.get("data") or {}
+        if not isinstance(args, dict):
+            raise ValueError(f"Expected dict for data, received {args!r}")
+        names = sorted(
+            (i.name for i in self.items if i.media_type == m.group(1)),
+            key=str.lower,
+        )
+        result, last = [], None
+        for offset, name in enumerate(names):
+            letter = name[:1].upper() if name[:1].isalpha() else "#"
+            if letter != last:
+                result.append({"letter": letter, "offset": offset})
+                last = letter
+        return {"result": result}
 
     def get_library(self, data: Mapping[str, object]) -> dict[str, object]:
         if data.get("config_entry_id") != FAKE_MA_CONFIG_ENTRY:

@@ -519,6 +519,127 @@ async def test_letter_index(device: Device) -> None:
     assert call.data_template["limit"] == "{{ 1000 }}"
 
 
+SEND_COMMAND = "mass_queue.send_command"
+MASS_QUEUE_ENTRY = "01KJR2K4AZEW44AZG3GHXE7SA4"
+
+
+def lettered(media_type: str, per_letter: int = 30) -> list[LibraryItem]:
+    return [
+        LibraryItem(
+            f"{letter} {media_type} {n:02}",
+            media_type,
+            f"library://{media_type}/{letter}{n}",
+        )
+        for letter in "ABCD"
+        for n in range(per_letter)
+    ]
+
+
+def index_calls(device: Device) -> list:
+    """get_library calls for the letter index from names (1000 a time)."""
+    return [
+        c
+        for c in device.actions_named(GET_LIBRARY)
+        if c.data_template["limit"] == "{{ 1000 }}"
+    ]
+
+
+async def wait_for_letters(device: Device) -> dict:
+    deadline = time.monotonic() + 5
+    while not (current := await state(device))["letters"]:
+        if time.monotonic() > deadline:
+            raise AssertionError(f"no letter index: {current}")
+        await asyncio.sleep(0.1)
+    return current
+
+
+async def open_with_ma_index(
+    device: Device, items: list[LibraryItem], folder: str, username: str = ""
+) -> dict:
+    library = add_library(device, items)
+    device.ha_responders[SEND_COMMAND] = library.send_command
+    await set_text(
+        device, "music_assistant_queue_actions_entry_id", MASS_QUEUE_ENTRY
+    )
+    if username:
+        await set_text(device, "music_assistant_username", username)
+    await command(device, "open_root")
+    await settled(device)
+    await open_item(device, folder)
+    return await wait_for_letters(device)
+
+
+async def test_letter_index_from_music_assistant(device: Device) -> None:
+    current = await open_with_ma_index(device, lettered("album"), "Albums")
+    assert current["letters"] == [["A", 0], ["B", 30], ["C", 60], ["D", 90]]
+    # MA's index has no item count.
+    assert current["total"] == -1
+    call = await device.wait_for_action(SEND_COMMAND)
+    assert call.data["config_entry_id"] == MASS_QUEUE_ENTRY
+    assert call.data["command"] == "music/albums/letter_index"
+    # No username set: no user.
+    assert call.data_template["data"] == "{{ {'sort_field': 'sort_name'} }}"
+    assert len(device.actions_named(SEND_COMMAND)) == 1
+    assert not index_calls(device)
+
+
+async def test_letter_index_from_music_assistant_for_the_user(
+    device: Device,
+) -> None:
+    await open_with_ma_index(device, lettered("track"), "Tracks", "aidan")
+    call = await device.wait_for_action(SEND_COMMAND)
+    assert call.data["command"] == "music/tracks/letter_index"
+    assert call.data_template["data"] == (
+        "{{ {'sort_field': 'sort_name', 'user': 'aidan'} }}"
+    )
+
+
+async def test_letter_index_falls_back_to_names(device: Device) -> None:
+    library = add_library(device, lettered("artist"))
+    # mass_queue isn't installed: nothing answers send_command.
+    await set_text(
+        device, "music_assistant_queue_actions_entry_id", MASS_QUEUE_ENTRY
+    )
+    await command(device, "open_root")
+    await settled(device)
+    await open_item(device, "Artists")
+    current = await letters_loaded(device)
+    assert current["letters"] == [["A", 0], ["B", 30], ["C", 60], ["D", 90]]
+    assert current["total"] == 120
+    assert len(device.actions_named(SEND_COMMAND)) == 1
+    assert len(index_calls(device)) == 1
+    assert "failed" in device.log() and "using names" in device.log()
+    del library
+
+
+async def test_letter_index_from_names_without_the_setting(
+    device: Device,
+) -> None:
+    library = add_library(device, lettered("album"))
+    device.ha_responders[SEND_COMMAND] = library.send_command
+    await command(device, "open_root")
+    await settled(device)
+    await open_item(device, "Albums")
+    current = await letters_loaded(device)
+    assert current["letters"][1] == ["B", 30]
+    assert not device.actions_named(SEND_COMMAND)
+
+
+async def test_playlists_letter_index_from_names(device: Device) -> None:
+    # MA has no letter_index for playlists.
+    library = add_library(device, lettered("playlist"))
+    device.ha_responders[SEND_COMMAND] = library.send_command
+    await set_text(
+        device, "music_assistant_queue_actions_entry_id", MASS_QUEUE_ENTRY
+    )
+    await command(device, "open_root")
+    await settled(device)
+    await open_item(device, "Playlists")
+    current = await letters_loaded(device)
+    assert current["letters"][1] == ["B", 30]
+    assert not device.actions_named(SEND_COMMAND)
+
+
 async def test_fast_flick_jumps_past_what_is_loaded(device: Device) -> None:
     names = [
         f"{letter} Artist {n:02}" for letter in "ABCDEFGHIJ" for n in range(30)

@@ -14,6 +14,10 @@
 //   a letter index (where each first letter starts, issue #66), so a fast
 //   flick can jump to a letter that isn't loaded: the window then starts
 //   over there, and grows from it both ways.
+// - The letter index: from Music Assistant's own letter_index, through
+//   mass_queue.send_command (MA Queue Actions), for artists, albums and
+//   tracks when its config entry is set (issue #79); else, or if that fails,
+//   built from get_library's names, a chunk at a time.
 //
 // One call is in flight at a time. Each has a sequence number that its
 // response handler gets back (the script's parameter), so a reply that comes
@@ -103,7 +107,8 @@ struct Request {
   std::string type;
   int offset = 0;
   int limit = PAGE_SIZE;
-  bool before = false;  // a page that goes before the window
+  bool before = false;   // a page that goes before the window
+  bool from_ma = false;  // the letter index from MA's letter_index
 };
 
 // The library folders at MA's root, by content id, and the media type
@@ -162,6 +167,39 @@ inline std::string library_template() {
          "[]) | map(attribute='name') | join(', '), 'img': i.get('image')}] -%}"
          "{%- endfor -%}"
          "{{ {'items': ns.items} | to_json }}";
+}
+
+// MA's letter_index command for a library media type, or empty if MA has
+// none for it (it has them for artists, albums and tracks).
+inline std::string ma_index_command(const std::string& media_type) {
+  if (media_type == "artist" || media_type == "album" || media_type == "track")
+    return "music/" + media_type + "s/letter_index";
+  return "";
+}
+
+// The arguments of MA's letter_index, as a data template that HA renders to
+// a dict: the Library's sort, and the MA user (#77) if one is set.
+inline std::string ma_index_data(const std::string& username) {
+  std::string data = "{{ {'sort_field': 'sort_name'";
+  if (!username.empty()) {
+    data += ", 'user': '";
+    for (char c : username) {
+      if (c == '\\' || c == '\'') data += '\\';
+      data += c;
+    }
+    data += "'";
+  }
+  return data + "} }}";
+}
+
+// mass_queue.send_command answers {"result": [{letter, offset}, ...]};
+// cut to {m: [[letter, offset], ...]}.
+inline std::string ma_index_template() {
+  return "{%- set ns = namespace(out=[]) -%}"
+         "{%- for e in response['result'] -%}"
+         "{%- set ns.out = ns.out + [[e['letter'], e['offset']]] -%}"
+         "{%- endfor -%}"
+         "{{ {'m': ns.out} | to_json }}";
 }
 
 // Sort names as Music Assistant makes them (create_sort_name): lower case,
@@ -353,6 +391,7 @@ class Browser {
   // Start over at MA's root.
   void open_root() {
     this->levels_.clear();
+    this->ma_index_failed_ = false;  // try MA's letter index again
     this->push_(Source::BROWSE, "", "", "Library");
   }
 
@@ -409,6 +448,13 @@ class Browser {
     return false;
   }
 
+  // Whether to ask MA for the letter index (mass_queue's config entry is
+  // set). A change also forgets that it failed.
+  void set_ma_index(bool on) {
+    if (on != this->ma_index_) this->ma_index_failed_ = false;
+    this->ma_index_ = on;
+  }
+
   // The call to make now, if one is wanted and none is in flight; it is then
   // in flight until on_response, on_error or on_timeout with its seq. Pages
   // go before the letter index.
@@ -423,6 +469,16 @@ class Browser {
       }
       this->in_flight_ = *wanted;
       *wanted = {};
+      if (this->in_flight_.kind == Request::INDEX &&
+          this->in_flight_.offset == 0) {
+        this->in_flight_.from_ma =
+            this->ma_index_ && !this->ma_index_failed_ &&
+            !ma_index_command(this->in_flight_.id).empty();
+        ESP_LOGI(TAG, "Letter index for '%s' from %s",
+                 this->in_flight_.id.c_str(),
+                 this->in_flight_.from_ma ? "Music Assistant's letter_index"
+                                          : "get_library's names");
+      }
       ESP_LOGD(TAG, "Call %u: %s '%s' from %d", (unsigned)this->in_flight_.seq,
                this->in_flight_.kind == Request::INDEX      ? "letter index"
                : this->in_flight_.source == Source::LIBRARY ? "library"
@@ -458,7 +514,9 @@ class Browser {
     if (page.is<const char*>()) {
       DeserializationError err = deserializeJson(doc, page.as<const char*>());
       if (err) {
-        if (this->done_.kind == Request::INDEX)
+        if (this->done_.kind == Request::INDEX && this->done_.from_ma)
+          this->fall_back_index_(*level, err.c_str());
+        else if (this->done_.kind == Request::INDEX)
           ESP_LOGW(TAG, "Letter index: bad reply: %s", err.c_str());
         else
           this->fail_(*level, std::string("Bad reply: ") + err.c_str());
@@ -467,7 +525,10 @@ class Browser {
       page = doc.as<JsonVariantConst>();
     }
     if (this->done_.kind == Request::INDEX) {
-      this->add_index_(*level, page);
+      if (this->done_.from_ma)
+        this->add_ma_index_(*level, page);
+      else
+        this->add_index_(*level, page);
       return true;
     }
     std::vector<Item> loaded;
@@ -541,7 +602,9 @@ class Browser {
     if (!this->finish_(seq)) return false;
     Level* level = this->level_for_reply_();
     if (level == nullptr) return true;
-    if (this->done_.kind == Request::INDEX) {
+    if (this->done_.kind == Request::INDEX && this->done_.from_ma) {
+      this->fall_back_index_(*level, error);
+    } else if (this->done_.kind == Request::INDEX) {
       // Letter jumps keep to the loaded items.
       ESP_LOGW(TAG, "Letter index failed: %s", error.c_str());
       level->index_offset = -2;
@@ -792,6 +855,46 @@ class Browser {
              level.total >= 0 ? level.total : level.index_offset);
   }
 
+  // MA's letter index came: {m: [[letter, offset], ...]}, in MA's order. It
+  // has no item count, so total stays unknown; a short page still tells the
+  // end. Anything unusable falls back to get_library's names.
+  void add_ma_index_(Level& level, JsonVariantConst reply) {
+    std::vector<Letter> letters;
+    int last = -1;
+    for (JsonArrayConst entry : reply["m"].as<JsonArrayConst>()) {
+      const std::string letter = json_string(entry[0]);
+      if (letter.empty() || !entry[1].is<int>()) {
+        letters.clear();
+        break;
+      }
+      const int start = entry[1].as<int>();
+      if (start < last || start < 0) {
+        letters.clear();
+        break;
+      }
+      last = start;
+      letters.push_back({letter, start});
+    }
+    if (letters.empty()) {
+      this->fall_back_index_(level, "no letters in the reply");
+      return;
+    }
+    level.letters = std::move(letters);
+    level.index_offset = -2;
+    ESP_LOGI(TAG, "Letter index from Music Assistant: %d letters",
+             (int)level.letters.size());
+  }
+
+  // MA's letter index failed: build it from get_library's names instead,
+  // and don't ask MA again until the root is opened again.
+  void fall_back_index_(Level& level, const std::string& why) {
+    ESP_LOGW(TAG, "Music Assistant's letter index failed (%s); using names",
+             why.c_str());
+    this->ma_index_failed_ = true;
+    level.index_offset = 0;
+    this->want_index_(level);
+  }
+
   // Ends the call `seq`, if it is the one in flight.
   bool finish_(uint32_t seq) {
     if (seq == 0 || seq != this->in_flight_.seq) {
@@ -835,6 +938,8 @@ class Browser {
   uint32_t next_seq_ = 0;
   uint32_t next_serial_ = 0;
   std::string error_;
+  bool ma_index_ = false;
+  bool ma_index_failed_ = false;
 };
 
 inline Browser& browser() {
