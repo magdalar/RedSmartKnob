@@ -35,6 +35,23 @@ switch:
           then:
             - script.execute: navigate_to_idle
 
+text:
+  # MA Queue Actions' (mass_queue) config entry ID, from its entry's URL in
+  # HA's Settings > Devices & services; it has no entities to find it by.
+  # Set, the Library's letter index for artists, albums and tracks comes
+  # from Music Assistant's letter_index, through mass_queue.send_command
+  # (issue #79). Empty, or if that fails, it is built from the names.
+  - platform: template
+    name: "Music Assistant Queue Actions Entry ID"
+    id: preference_mass_queue_entry_id
+    entity_category: config
+    icon: "mdi:sort-alphabetical-variant"
+    mode: text
+    optimistic: true
+    initial_value: ""
+    max_length: 64
+    restore_value: true
+
 esphome:
   includes:
     # Relative to this file; ESPHome looks there from 2026.9.0 (min_version).
@@ -146,6 +163,8 @@ script:
     mode: queued
     then:
       - lambda: |-
+          redsmartknob::media_browser::browser().set_ma_index(
+              !id(preference_mass_queue_entry_id).state.empty());
           const auto* request = redsmartknob::media_browser::browser().start_next();
           if (request != nullptr) id(media_browser_call)->execute(request->seq);
 
@@ -163,89 +182,117 @@ script:
           seq: !lambda 'return seq;'
       - if:
           condition:
-            lambda: 'return redsmartknob::media_browser::browser().in_flight().source == redsmartknob::media_browser::Source::LIBRARY;'
+            lambda: 'return redsmartknob::media_browser::browser().in_flight().from_ma;'
           then:
-            # With the Music Assistant user, if one is set (actions_media.yaml).
-            - if:
-                condition:
-                  lambda: 'return id(preference_ma_username).state.empty();'
-                then:
-                  - homeassistant.action:
-                      <<: &get_library_call
-                        action: music_assistant.get_library
-                        # HA wants numbers here, and the config entry from the player.
-                        data_template:
-                          config_entry_id: !lambda |-
-                            return "{{ config_entry_id('" + id(preference_media_player_entity).state +
-                                   "') }}";
-                          limit: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().limit) + " }}";'
-                          offset: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().offset) + " }}";'
-                        capture_response: true
-                        # A page, or a chunk of the letter index.
-                        response_template: !lambda |-
-                          return redsmartknob::media_browser::browser().in_flight().kind ==
-                                         redsmartknob::media_browser::Request::INDEX
-                                     ? redsmartknob::media_browser::browser().index_template()
-                                     : redsmartknob::media_browser::library_template();
-                        on_success:
-                          - lambda: |-
-                              if (redsmartknob::media_browser::browser().on_response(seq, response))
-                                id(media_browser_done)->execute();
-                        on_error:
-                          - lambda: |-
-                              if (redsmartknob::media_browser::browser().on_error(seq, error))
-                                id(media_browser_done)->execute();
-                      data: &get_library_data
-                        media_type: !lambda 'return redsmartknob::media_browser::browser().in_flight().id;'
-                        order_by: sort_name
-                else:
-                  - homeassistant.action:
-                      <<: *get_library_call
-                      data:
-                        <<: *get_library_data
-                        username: !lambda 'return id(preference_ma_username).state;'
+            # The letter index from MA's letter_index, with the Library's
+            # sort and the MA user if one is set (include/media_browser.h).
+            - homeassistant.action:
+                action: mass_queue.send_command
+                data:
+                  config_entry_id: !lambda 'return id(preference_mass_queue_entry_id).state;'
+                  command: !lambda |-
+                    return redsmartknob::media_browser::ma_index_command(
+                        redsmartknob::media_browser::browser().in_flight().id);
+                data_template:
+                  data: !lambda |-
+                    return redsmartknob::media_browser::ma_index_data(
+                        id(preference_ma_username).state);
+                capture_response: true
+                response_template: !lambda 'return redsmartknob::media_browser::ma_index_template();'
+                on_success:
+                  - lambda: |-
+                      if (redsmartknob::media_browser::browser().on_response(seq, response))
+                        id(media_browser_done)->execute();
+                on_error:
+                  - lambda: |-
+                      if (redsmartknob::media_browser::browser().on_error(seq, error))
+                        id(media_browser_done)->execute();
           else:
             - if:
                 condition:
-                  lambda: 'return redsmartknob::media_browser::browser().in_flight().id.empty();'
+                  lambda: 'return redsmartknob::media_browser::browser().in_flight().source == redsmartknob::media_browser::Source::LIBRARY;'
                 then:
-                  # MA's root: browse_media with no content id.
-                  - homeassistant.action:
-                      action: media_player.browse_media
-                      data:
-                        entity_id: !lambda 'return id(preference_media_player_entity).state;'
-                      capture_response: true
-                      response_template: !lambda |-
-                        return redsmartknob::media_browser::browse_template(
-                            id(preference_media_player_entity).state, 0);
-                      on_success:
-                        - lambda: |-
-                            if (redsmartknob::media_browser::browser().on_response(seq, response))
-                              id(media_browser_done)->execute();
-                      on_error:
-                        - lambda: |-
-                            if (redsmartknob::media_browser::browser().on_error(seq, error))
-                              id(media_browser_done)->execute();
+                  # With the Music Assistant user, if one is set (actions_media.yaml).
+                  - if:
+                      condition:
+                        lambda: 'return id(preference_ma_username).state.empty();'
+                      then:
+                        - homeassistant.action:
+                            <<: &get_library_call
+                              action: music_assistant.get_library
+                              # HA wants numbers here, and the config entry from the player.
+                              data_template:
+                                config_entry_id: !lambda |-
+                                  return "{{ config_entry_id('" + id(preference_media_player_entity).state +
+                                         "') }}";
+                                limit: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().limit) + " }}";'
+                                offset: !lambda 'return "{{ " + std::to_string(redsmartknob::media_browser::browser().in_flight().offset) + " }}";'
+                              capture_response: true
+                              # A page, or a chunk of the letter index.
+                              response_template: !lambda |-
+                                return redsmartknob::media_browser::browser().in_flight().kind ==
+                                               redsmartknob::media_browser::Request::INDEX
+                                           ? redsmartknob::media_browser::browser().index_template()
+                                           : redsmartknob::media_browser::library_template();
+                              on_success:
+                                - lambda: |-
+                                    if (redsmartknob::media_browser::browser().on_response(seq, response))
+                                      id(media_browser_done)->execute();
+                              on_error:
+                                - lambda: |-
+                                    if (redsmartknob::media_browser::browser().on_error(seq, error))
+                                      id(media_browser_done)->execute();
+                            data: &get_library_data
+                              media_type: !lambda 'return redsmartknob::media_browser::browser().in_flight().id;'
+                              order_by: sort_name
+                      else:
+                        - homeassistant.action:
+                            <<: *get_library_call
+                            data:
+                              <<: *get_library_data
+                              username: !lambda 'return id(preference_ma_username).state;'
                 else:
-                  - homeassistant.action:
-                      action: media_player.browse_media
-                      data:
-                        entity_id: !lambda 'return id(preference_media_player_entity).state;'
-                        media_content_id: !lambda 'return redsmartknob::media_browser::browser().in_flight().id;'
-                        media_content_type: !lambda 'return redsmartknob::media_browser::browser().in_flight().type;'
-                      capture_response: true
-                      response_template: !lambda |-
-                        return redsmartknob::media_browser::browse_template(
-                            id(preference_media_player_entity).state,
-                            redsmartknob::media_browser::browser().in_flight().offset);
-                      on_success:
-                        - lambda: |-
-                            if (redsmartknob::media_browser::browser().on_response(seq, response))
-                              id(media_browser_done)->execute();
-                      on_error:
-                        - lambda: |-
-                            if (redsmartknob::media_browser::browser().on_error(seq, error))
-                              id(media_browser_done)->execute();
+                  - if:
+                      condition:
+                        lambda: 'return redsmartknob::media_browser::browser().in_flight().id.empty();'
+                      then:
+                        # MA's root: browse_media with no content id.
+                        - homeassistant.action:
+                            action: media_player.browse_media
+                            data:
+                              entity_id: !lambda 'return id(preference_media_player_entity).state;'
+                            capture_response: true
+                            response_template: !lambda |-
+                              return redsmartknob::media_browser::browse_template(
+                                  id(preference_media_player_entity).state, 0);
+                            on_success:
+                              - lambda: |-
+                                  if (redsmartknob::media_browser::browser().on_response(seq, response))
+                                    id(media_browser_done)->execute();
+                            on_error:
+                              - lambda: |-
+                                  if (redsmartknob::media_browser::browser().on_error(seq, error))
+                                    id(media_browser_done)->execute();
+                      else:
+                        - homeassistant.action:
+                            action: media_player.browse_media
+                            data:
+                              entity_id: !lambda 'return id(preference_media_player_entity).state;'
+                              media_content_id: !lambda 'return redsmartknob::media_browser::browser().in_flight().id;'
+                              media_content_type: !lambda 'return redsmartknob::media_browser::browser().in_flight().type;'
+                            capture_response: true
+                            response_template: !lambda |-
+                              return redsmartknob::media_browser::browse_template(
+                                  id(preference_media_player_entity).state,
+                                  redsmartknob::media_browser::browser().in_flight().offset);
+                            on_success:
+                              - lambda: |-
+                                  if (redsmartknob::media_browser::browser().on_response(seq, response))
+                                    id(media_browser_done)->execute();
+                            on_error:
+                              - lambda: |-
+                                  if (redsmartknob::media_browser::browser().on_error(seq, error))
+                                    id(media_browser_done)->execute();
 
   # A call that gets no reply in time ends here; a reply after that is dropped.
   - id: media_browser_timeout

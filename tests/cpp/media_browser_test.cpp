@@ -146,15 +146,26 @@ TEST(MediaBrowserLetterStep, Back) {
 // index chunks.
 class Library {
  public:
-  Library(int count, int run) : count_(count), run_(run) {
+  // How the fake answers MA's letter index (mass_queue.send_command).
+  enum class Ma { LETTERS, FAIL, EMPTY, BACKWARDS };
+
+  Library(int count, int run, const char* folder_id = "albums",
+          bool ma_index = false)
+      : count_(count), run_(run) {
+    browser.set_ma_index(ma_index);
+    open_folder(folder_id);
+  }
+
+  // From MA's root, open the folder.
+  void open_folder(const char* folder_id) {
     browser.open_root();
     const auto* request = browser.start_next();
     JsonDocument root;
     root["response"]["title"] = "Library";
     root["response"]["total"] = 1;
     JsonObject folder = root["response"]["items"].add<JsonObject>();
-    folder["t"] = "Albums";
-    folder["id"] = "albums";
+    folder["t"] = "Folder";
+    folder["id"] = folder_id;
     folder["e"] = true;
     browser.on_response(request->seq, root.as<JsonObjectConst>());
     browser.open(0);
@@ -171,7 +182,19 @@ class Library {
     calls.push_back(*request);
     const int end = std::min(count_, request->offset + request->limit);
     JsonDocument doc;
-    if (request->kind == redsmartknob::media_browser::Request::INDEX) {
+    if (request->from_ma) {
+      if (ma == Ma::FAIL) {
+        browser.on_error(request->seq,
+                         "Action mass_queue.send_command not found");
+        return true;
+      }
+      JsonArray letters = doc["response"]["m"].to<JsonArray>();
+      for (int i = 0; i < count_ && ma != Ma::EMPTY; i += run_) {
+        JsonArray entry = letters.add<JsonArray>();
+        entry.add(title(i).substr(0, 1));
+        entry.add(ma == Ma::BACKWARDS ? count_ - i : i);
+      }
+    } else if (request->kind == redsmartknob::media_browser::Request::INDEX) {
       std::string last;
       JsonArray letters = doc["response"]["l"].to<JsonArray>();
       for (int i = request->offset; i < end; i++) {
@@ -203,6 +226,7 @@ class Library {
 
   Browser browser;
   std::vector<redsmartknob::media_browser::Request> calls;
+  Ma ma = Ma::LETTERS;
 
  private:
   int count_, run_;
@@ -328,6 +352,97 @@ TEST(MediaBrowserWindow, EndIsCompleteWithTheTotal) {
   lib.answer_all();
   EXPECT_TRUE(b.top()->complete);
   EXPECT_EQ(b.top()->end(), 2500);
+}
+
+namespace mb = redsmartknob::media_browser;
+
+TEST(MediaBrowserMaIndex, OneCallToMusicAssistant) {
+  Library lib(2500, 100, "albums", /*ma_index=*/true);
+  lib.answer_all();
+  const auto* level = lib.browser.top();
+  ASSERT_EQ(lib.calls.size(), 2u);  // a page, then MA's letter index
+  EXPECT_EQ(lib.calls[1].kind, mb::Request::INDEX);
+  EXPECT_TRUE(lib.calls[1].from_ma);
+  EXPECT_EQ(mb::ma_index_command(lib.calls[1].id), "music/albums/letter_index");
+  ASSERT_EQ(level->letters.size(), 25u);
+  EXPECT_EQ(level->letters[1].letter, "B");
+  EXPECT_EQ(level->letters[1].start, 100);
+  EXPECT_EQ(level->total, -1);  // MA's index has no count
+  EXPECT_EQ(lib.browser.letter_step(150, 1), 200u);
+  EXPECT_EQ(lib.browser.letter_at(1234), "M");
+}
+
+TEST(MediaBrowserMaIndex, FailureFallsBackToNames) {
+  Library lib(2500, 100, "tracks", /*ma_index=*/true);
+  lib.ma = Library::Ma::FAIL;
+  lib.answer_all();
+  const auto* level = lib.browser.top();
+  // A page, MA's index (failed), then the chunks from the start.
+  ASSERT_EQ(lib.calls.size(), 5u);
+  EXPECT_TRUE(lib.calls[1].from_ma);
+  EXPECT_FALSE(lib.calls[2].from_ma);
+  EXPECT_EQ(lib.calls[2].kind, mb::Request::INDEX);
+  EXPECT_EQ(lib.calls[2].offset, 0);
+  EXPECT_EQ(lib.calls[4].offset, 2000);
+  EXPECT_EQ(level->total, 2500);
+  EXPECT_EQ(level->letters.size(), 25u);
+}
+
+TEST(MediaBrowserMaIndex, UnusableRepliesFallBackToNames) {
+  for (Library::Ma ma : {Library::Ma::EMPTY, Library::Ma::BACKWARDS}) {
+    Library lib(2500, 100, "artists", /*ma_index=*/true);
+    lib.ma = ma;
+    lib.answer_all();
+    ASSERT_EQ(lib.calls.size(), 5u);
+    EXPECT_FALSE(lib.calls[2].from_ma);
+    EXPECT_EQ(lib.browser.top()->total, 2500);
+    EXPECT_EQ(lib.browser.top()->letters[1].start, 100);
+  }
+}
+
+TEST(MediaBrowserMaIndex, AfterAFailureNotAgainUntilTheRoot) {
+  Library lib(2500, 100, "albums", /*ma_index=*/true);
+  lib.ma = Library::Ma::FAIL;
+  lib.answer_all();
+  lib.calls.clear();
+  lib.ma = Library::Ma::LETTERS;
+  // Back, and into the folder again: names, MA having failed.
+  lib.browser.back();
+  lib.browser.open(0);
+  lib.answer_all();
+  ASSERT_GE(lib.calls.size(), 2u);
+  EXPECT_FALSE(lib.calls[1].from_ma);
+  // From the root again, MA is asked again.
+  lib.calls.clear();
+  lib.open_folder("albums");
+  lib.answer_all();
+  ASSERT_EQ(lib.calls.size(), 2u);  // a page, MA's index
+  EXPECT_TRUE(lib.calls[1].from_ma);
+}
+
+TEST(MediaBrowserMaIndex, OffOrNoneForTheTypeUsesNames) {
+  Library off(2500, 100, "albums", /*ma_index=*/false);
+  off.answer_all();
+  ASSERT_EQ(off.calls.size(), 4u);
+  EXPECT_FALSE(off.calls[1].from_ma);
+  // MA has no letter index for playlists.
+  Library playlists(2500, 100, "playlists", /*ma_index=*/true);
+  playlists.answer_all();
+  ASSERT_EQ(playlists.calls.size(), 4u);
+  EXPECT_FALSE(playlists.calls[1].from_ma);
+  EXPECT_EQ(mb::ma_index_command("playlist"), "");
+  EXPECT_EQ(mb::ma_index_command("audiobook"), "");
+  EXPECT_EQ(mb::ma_index_command("artist"), "music/artists/letter_index");
+  EXPECT_EQ(mb::ma_index_command("track"), "music/tracks/letter_index");
+}
+
+TEST(MediaBrowserMaIndex, DataHasTheSortAndTheUser) {
+  EXPECT_EQ(mb::ma_index_data(""), "{{ {'sort_field': 'sort_name'} }}");
+  EXPECT_EQ(mb::ma_index_data("aidan"),
+            "{{ {'sort_field': 'sort_name', 'user': 'aidan'} }}");
+  // Quotes and backslashes can't end the string early.
+  EXPECT_EQ(mb::ma_index_data("o'neil\\"),
+            "{{ {'sort_field': 'sort_name', 'user': 'o\\'neil\\\\'} }}");
 }
 
 }  // namespace
